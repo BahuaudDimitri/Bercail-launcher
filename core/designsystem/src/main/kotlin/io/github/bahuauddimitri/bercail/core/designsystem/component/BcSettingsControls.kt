@@ -1,7 +1,7 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.component
 
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcColors
@@ -135,7 +136,7 @@ fun BcSwitch(
     val haptics = LocalHapticFeedback.current
     val knobOffset by animateDpAsState(
         targetValue = if (checked) KNOB_TRAVEL else 0.dp,
-        animationSpec = tween(BcTheme.motion.fadeMillis, easing = BcTheme.motion.easing),
+        animationSpec = BcTheme.motion.nudge.spec(Dp.VisibilityThreshold),
         label = "switch knob"
     )
     val ink = if (checked) BcTheme.moment.accent else BcColors.off

@@ -1,7 +1,6 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.component
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -59,7 +58,7 @@ internal fun Modifier.slidesRight(slide: Slide, swipe: BcRowSwipe): Modifier {
     val scope = rememberCoroutineScope()
     val action by rememberUpdatedState(swipe)
     val haptics by rememberUpdatedState(LocalHapticFeedback.current)
-    val back = tween<Float>(BcTheme.motion.fadeMillis)
+    val back = BcTheme.motion.nudge.spec(HALF_PIXEL)
     return pointerInput(Unit) {
         val threshold = SWIPE_THRESHOLD.toPx()
         val limit = SWIPE_LIMIT.toPx()
@@ -139,3 +138,6 @@ internal fun SlideHint(swipe: BcRowSwipe, slide: Slide) {
 private val SWIPE_THRESHOLD = 64.dp
 private val SWIPE_LIMIT = 112.dp
 private val HINT_GAP = 12.dp
+
+/** A slid line is back once less than half a pixel away from its place. */
+private const val HALF_PIXEL = 0.5f

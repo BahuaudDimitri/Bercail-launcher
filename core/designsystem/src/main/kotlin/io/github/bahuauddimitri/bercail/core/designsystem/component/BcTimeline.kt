@@ -2,7 +2,6 @@ package io.github.bahuauddimitri.bercail.core.designsystem.component
 
 import android.graphics.BlurMaskFilter
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -120,7 +119,7 @@ fun BcTimeline(
     val visible = marks.filter { it.position in 0f..1f }
     val moment = BcTheme.moment
     val touch = remember { TimelineTouch() }
-    val swell = animateFloatAsState(if (touch.engaged) 1f else 0f, tween(BcTheme.motion.fadeMillis), label = "day wave")
+    val swell = animateFloatAsState(if (touch.engaged) 1f else 0f, BcTheme.motion.nudge.spec(), label = "day wave")
     // How far the line stands away from its place, this many pixels down.
     val lean: Density.(Float) -> Float = { y ->
         WAVE_BULGE.toPx() * swell.value * bell(y - touch.finger, WAVE_SPREAD.toPx())

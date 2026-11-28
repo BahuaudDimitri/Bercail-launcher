@@ -2,8 +2,8 @@ package io.github.bahuauddimitri.bercail.core.designsystem.component
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -43,6 +43,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.rememberPowerSaveMode
@@ -75,7 +77,7 @@ fun BcSheet(
         val keyboardOut = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val maxSheet by animateDpAsState(
             targetValue = maxHeight * if (keyboardOut) SHEET_MAX_WITH_KEYBOARD else SHEET_MAX_FRACTION,
-            animationSpec = tween(motion.sheetMillis, easing = motion.easing),
+            animationSpec = motion.sheet.spec(Dp.VisibilityThreshold),
             label = "sheet room"
         )
         // No veil: the screen stays as it is above the sheet, but touching it closes the sheet.
@@ -95,8 +97,8 @@ fun BcSheet(
         AnimatedVisibility(
             visible = visible,
             modifier = Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically(tween(motion.sheetMillis, easing = motion.easing)) { it },
-            exit = slideOutVertically(tween(motion.sheetMillis, easing = motion.easing)) { it }
+            enter = slideInVertically(motion.sheet.spec(IntOffset.VisibilityThreshold)) { it },
+            exit = slideOutVertically(motion.sheet.spec(IntOffset.VisibilityThreshold)) { it }
         ) {
             SheetSurface({ dismiss() }, modifier.heightIn(max = maxSheet), frost, grip, content)
         }

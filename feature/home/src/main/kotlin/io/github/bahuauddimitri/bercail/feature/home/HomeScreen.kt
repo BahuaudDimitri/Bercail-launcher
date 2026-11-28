@@ -265,6 +265,9 @@ private fun Modifier.retractsUp(progress: () -> Float) = drawWithContent {
 /** How far beside the line, in widths of the line, what it draws may reach. */
 private const val BEYOND = 8f
 
+/** About a pixel of the screen's height: the rise of the search ends when the drawer's resize does. */
+private const val RISE_SETTLED = 0.0005f
+
 /**
  * Places the drawer at the bottom and gives the screen the room above it. While the drawer rises for the search,
  * and until it is back down, the screen keeps the room it had: it is covered, not squeezed.
@@ -272,8 +275,8 @@ private const val BEYOND = 8f
 @Composable
 private fun DrawerOverScreen(searching: Boolean, screen: @Composable () -> Unit, drawer: @Composable () -> Unit) {
     val rising = updateTransition(searching, label = "search")
-    // Gives the transition the duration of the drawer's own movement.
-    val rise = rising.animateFloat({ tween(BcTheme.motion.drawerMillis) }, label = "search rise") {
+    // Gives the transition the drawer's own spring, down to its last pixel, so that both end together.
+    val rise = rising.animateFloat({ BcTheme.motion.drawer.spec(RISE_SETTLED) }, label = "search rise") {
         if (it) 1f else 0f
     }
     val covered = rising.targetState || rising.currentState

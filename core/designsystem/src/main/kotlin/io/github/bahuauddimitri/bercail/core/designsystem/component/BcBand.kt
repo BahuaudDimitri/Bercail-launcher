@@ -3,6 +3,7 @@ package io.github.bahuauddimitri.bercail.core.designsystem.component
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -71,7 +72,7 @@ fun BcBand(
     // Pulled off the bottom and closed, the band comes back up already folded, without glass.
     val away by remember(pull) { derivedStateOf { pull.isAway } }
     val comingBack = away && !searching
-    val resize = tween<IntSize>(motion.drawerMillis, easing = motion.easing)
+    val resize = motion.drawer.spec(IntSize.VisibilityThreshold)
     Column(
         modifier = Modifier
             .then(if (pulls) Modifier.pullsDown(pull, anywhere = true) else Modifier)
@@ -147,8 +148,8 @@ fun BcBandSheet(
         val room = maxHeight * SHEET_MAX_FRACTION
         AnimatedVisibility(
             visible = visible,
-            enter = expandVertically(tween(motion.sheetMillis, easing = motion.easing), expandFrom = Alignment.Top),
-            exit = shrinkVertically(tween(motion.sheetMillis, easing = motion.easing), shrinkTowards = Alignment.Top)
+            enter = expandVertically(motion.sheet.spec(IntSize.VisibilityThreshold), expandFrom = Alignment.Top),
+            exit = shrinkVertically(motion.sheet.spec(IntSize.VisibilityThreshold), shrinkTowards = Alignment.Top)
         ) {
             SheetSurface({ close() }, Modifier.heightIn(max = room), frost, BcSheetGrip.Anywhere, content)
         }

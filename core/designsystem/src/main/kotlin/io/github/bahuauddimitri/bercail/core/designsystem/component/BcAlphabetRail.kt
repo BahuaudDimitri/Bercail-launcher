@@ -1,7 +1,6 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.component
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,7 +66,7 @@ fun BcAlphabetRail(letters: List<String>, onLetter: (String) -> Unit, modifier: 
     val reach by rememberUpdatedState(onLetter)
     val current by rememberUpdatedState(letters)
     val haptics by rememberUpdatedState(LocalHapticFeedback.current)
-    val swell = animateFloatAsState(if (touched != null) 1f else 0f, tween(BcTheme.motion.fadeMillis), label = "wave")
+    val swell = animateFloatAsState(if (touched != null) 1f else 0f, BcTheme.motion.nudge.spec(), label = "wave")
     val bubbleShown by remember { derivedStateOf { swell.value > 0f } }
 
     Box(
