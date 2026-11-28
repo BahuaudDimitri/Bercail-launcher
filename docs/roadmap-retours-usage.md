@@ -153,11 +153,12 @@ Séance de précision du lot 1 : 14 octobre 2026, avec Dimitri.
   - La cohabitation avec la bulle de toucher de la ligne du temps et l'anneau du réveil.
   - À faire après la météo sur le fil, qui modifie la même barre.
 
-### 2.3 Transitions d'ouverture des apps — `Précisé`
+### 2.3 Transitions d'ouverture des apps — `Livré`
 
 - **Piste :** `ActivityOptions.makeClipRevealAnimation` ou `makeScaleUpAnimation`, à partir des bornes de l'icône ou de la ligne touchée. Ça ne coûte rien en batterie. L'animation « Pixel » complète, où l'icône se transforme en fenêtre, est réservée au launcher système (QuickStep) et n'est pas atteignable.
 - **À préciser :** le style voulu, et le retour vers Bercail (animation de fermeture).
 - **Décidé (28 novembre) :** voir 6.8, décision 6 : l'app part de l'endroit touché et s'agrandit jusqu'à remplir l'écran ; la fermeture reste celle d'Android.
+- **Livré le 28 novembre 2026** par la livraison 5 de 6.8 (commits, détails et ce qui reste à voir sur le Pixel : voir 6.8, « livraison 5 sur 5 »).
 
 ### 2.4 Transitions entre les écrans de Bercail — `À préciser`
 
@@ -390,7 +391,7 @@ Séance de précision du lot 1 : 14 octobre 2026, avec Dimitri.
   - Écoute avec la navigation à trois boutons (barre plus haute que celle des gestes).
   - Le geste qui ramène l'arche vers le haut sur un écran plus petit.
 
-### 6.8 Finitions d'après les références — `En cours`
+### 6.8 Finitions d'après les références — `Livré`
 
 - **Séance du 28 novembre 2026 :** comparaison de Bercail avec les références du moment (Material 3 Expressive, Niagara, Liquid Glass d'iOS 26 et ses critiques de lisibilité) et avec une grille de bonnes pratiques (contraste, chiffres, vibrations, retour prédictif). Constat : la direction « Cadran » suit déjà l'essentiel ; ce qui manque, ce sont des finitions. Sept pistes proposées ; Dimitri retient les six premières (« on teste tes retours, je te fais confiance ») ; la septième (une graisse de police qui varie selon l'approche du rendez-vous) n'est pas faite. Le verre ne devient pas plus transparent (leçon de Liquid Glass).
 - **Décisions**, livrées l'une après l'autre sur `main` :
@@ -445,3 +446,14 @@ Séance de précision du lot 1 : 14 octobre 2026, avec Dimitri.
     - Les feuilles et la recherche suivent le geste à la cadence où Android l'envoie (pas à 20 images par seconde) : c'est un geste court sous le doigt ; seul Écoute reste à 20.
     - Le geste retour des réglages, de la recherche et des feuilles s'enregistre maintenant à leur ouverture : le plus récemment ouvert répond en premier (avant, c'était l'ordre de leur première apparition à l'écran). Même résultat aujourd'hui.
   - **Pas vérifié sur le Pixel** : tout ce qui précède sur le vrai geste d'Android 17 (Robolectric le simule sur l'activité) : la sensation et la force de la courbe ; le menu des raccourcis qui reçoit bien le geste dans sa fenêtre ; le flou du verre givré qui rétrécit avec la feuille ; Écoute à 20 images par seconde pendant le geste, et la barre d'état qui revient puis se recache.
+- **Livré (livraison 5 sur 5, 28 novembre 2026), décision 6** : `b01bad4` (ouverture depuis l'endroit touché, domaine et sources), `821f536` (le design system dit où est ce qu'on touche), `06e5355` (accueil), `2f4d6a3` (recherche).
+  - Une app ouverte d'un toucher part de l'endroit touché et s'agrandit jusqu'à remplir l'écran (`ActivityOptions.makeClipRevealAnimation`, avec les bornes de l'endroit données à Android) : depuis son icône du dock, depuis la ligne d'un raccourci du dock, depuis sa ligne dans la recherche (dock, A à Z, résultats), depuis sa ligne de la feuille « Écouter », depuis « Ouvrir dans … » sur Écoute, depuis la pastille musique glissée vers la droite, et Beeper depuis la ligne des messages glissée vers la droite. Entrée dans la recherche, qui ne touche rien, ouvre la meilleure app comme avant. La fermeture reste celle d'Android.
+  - Rien ne coûte en batterie : la place de ce qu'on touche n'est demandée qu'au toucher, rien n'est mesuré ni ne tourne avant ou après.
+  - Tests : `SourceBoundsTest` (sans endroit, chaque ouverture est celle d'avant), `DeviceAppsUiTest`, `AppShortcutsUiTest`, `DeviceMediaUiTest` et `BeeperMessagesUiTest` (avec un endroit, Android reçoit l'agrandissement depuis ce rectangle et ses bornes ; sans, rien de plus qu'avant), `BcOriginUiTest` (le dock, le menu des raccourcis, un bouton et une ligne marqués disent où ils sont sur l'écran), `HomeOpensFromUiTest` (chaque endroit de l'accueil cité ci-dessus), `SearchListUiTest` et `SearchViewModelTest` (une ligne touchée, et Entrée sans endroit). Aucune capture ne change.
+  - Choix faits au code, à revoir :
+    - Les bornes sont celles de l'écran, pas de la fenêtre : le menu des raccourcis vit dans une fenêtre à lui, et Android attend de toute façon les bornes d'où part une app en coordonnées de l'écran. Android mesure l'agrandissement depuis une vue ; Bercail lui en donne une qui n'est dans aucune fenêtre (posée au coin de l'écran) plutôt que celle de l'écran d'accueil, pour que les sources, qui vivent aussi longtemps que l'app, ne gardent pas l'écran.
+    - La pastille et la ligne des messages glissées : l'app part de leur place au repos, pas de l'endroit où le doigt les a laissées.
+    - Ouverte par le chemin que l'app propose vers ce qui joue (son lecteur), l'app qui joue reçoit l'agrandissement mais pas les bornes (Android ne les prend pas sur ce chemin). `:data:media` et `:data:messages` empruntent l'agrandissement à `:data:apps`.
+    - Restent ouverts comme avant, hors de la liste décidée : l'anneau « Tous » et le bouton « Beeper » de la conversation, le bouton « Agenda » et l'en-tête glissé (app agenda), le réveil (alarmes), et l'app média principale ouverte deux secondes après « Reprendre » quand rien ne repart.
+  - **Pas vérifié sur le Pixel** : que l'agrandissement se joue vraiment sur Android 17, avec Bercail en écran d'accueil par défaut et avec la version de mise au point qui ne l'est pas, depuis le dock, la recherche, la feuille « Écouter » et un raccourci (et depuis « Ouvrir dans … », la pastille et la ligne des messages) ; qu'il part bien de l'endroit touché, y compris depuis le menu des raccourcis ; ce qu'il donne pour une app déjà ouverte en arrière-plan.
+- **Reste à voir sur le Pixel pour toute la série** : les chiffres tabulaires (heures du fil en colonne, temps d'Écoute immobile) et le chevron d'Écoute à 55 % ; la force et le grain des vibrations, et qu'elles suivent le réglage du téléphone ; la sensation des ressorts, surtout Accueil ⇄ Écoute à 20 images par seconde ; le retour prédictif sur le vrai geste d'Android 17 (menu des raccourcis dans sa fenêtre, verre givré qui rétrécit, barre d'état d'Écoute) ; l'ouverture des apps depuis chaque endroit touché.
