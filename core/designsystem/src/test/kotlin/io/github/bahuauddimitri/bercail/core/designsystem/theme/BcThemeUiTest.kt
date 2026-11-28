@@ -23,7 +23,7 @@ class BcThemeUiTest {
         compose.setContent { BcTheme { motion = BcTheme.motion } }
 
         assertThat(motion?.reduced).isEqualTo(false)
-        assertThat(motion?.drawerMillis).isEqualTo(400)
+        assertThat(motion?.drawer).isEqualTo(BcSpring(settleMillis = 400))
     }
 
     @Test
