@@ -21,7 +21,7 @@ Statuts : `À préciser` → `Précisé` → `En cours` → `Livré` (ou `Abando
 | 3 | Accueil : infos | 3.1 à 3.3 | Maquette avant code |
 | 4 | Musique | 4.1 à 4.2 | Investigation sur téléphone |
 | 5 | Messages | 5.1 à 5.3 | Investigation + mesure |
-| 6 | Direction artistique | 6.1 à 6.7 | Exploration, maquettes, mesures |
+| 6 | Direction artistique | 6.1 à 6.8 | Exploration, maquettes, mesures |
 
 ---
 
@@ -153,10 +153,11 @@ Séance de précision du lot 1 : 14 octobre 2026, avec Dimitri.
   - La cohabitation avec la bulle de toucher de la ligne du temps et l'anneau du réveil.
   - À faire après la météo sur le fil, qui modifie la même barre.
 
-### 2.3 Transitions d'ouverture des apps — `À préciser`
+### 2.3 Transitions d'ouverture des apps — `Précisé`
 
 - **Piste :** `ActivityOptions.makeClipRevealAnimation` ou `makeScaleUpAnimation`, à partir des bornes de l'icône ou de la ligne touchée. Ça ne coûte rien en batterie. L'animation « Pixel » complète, où l'icône se transforme en fenêtre, est réservée au launcher système (QuickStep) et n'est pas atteignable.
 - **À préciser :** le style voulu, et le retour vers Bercail (animation de fermeture).
+- **Décidé (28 novembre) :** voir 6.8, décision 6 : l'app part de l'endroit touché et s'agrandit jusqu'à remplir l'écran ; la fermeture reste celle d'Android.
 
 ### 2.4 Transitions entre les écrans de Bercail — `À préciser`
 
@@ -388,3 +389,14 @@ Séance de précision du lot 1 : 14 octobre 2026, avec Dimitri.
   - Écoute et l'accueil avec la « Taille d'affichage » au maximum, puis avec la police agrandie.
   - Écoute avec la navigation à trois boutons (barre plus haute que celle des gestes).
   - Le geste qui ramène l'arche vers le haut sur un écran plus petit.
+
+### 6.8 Finitions d'après les références — `Précisé`
+
+- **Séance du 28 novembre 2026 :** comparaison de Bercail avec les références du moment (Material 3 Expressive, Niagara, Liquid Glass d'iOS 26 et ses critiques de lisibilité) et avec une grille de bonnes pratiques (contraste, chiffres, vibrations, retour prédictif). Constat : la direction « Cadran » suit déjà l'essentiel ; ce qui manque, ce sont des finitions. Sept pistes proposées ; Dimitri retient les six premières (« on teste tes retours, je te fais confiance ») ; la septième (une graisse de police qui varie selon l'approche du rendez-vous) n'est pas faite. Le verre ne devient pas plus transparent (leçon de Liquid Glass).
+- **Décisions**, livrées l'une après l'autre sur `main` :
+  1. **Chiffres de même largeur** : les heures, durées, températures et compteurs s'écrivent en chiffres tabulaires d'Outfit (`tnum`), pour que les heures de la journée tombent en colonne et que le temps écoulé d'Écoute ne bouge plus à chaque seconde. Le texte courant garde ses chiffres normaux.
+  2. **Contraste du texte pâle** : le texte « pâle » passe de blanc 45 % (environ 3,9:1 sur le fond) à blanc 55 % (environ 5:1), au-dessus du minimum de 4,5:1 pour le petit texte ; un test le garde. Le texte discret sur les taches les plus claires de Brume est mesuré, pas changé.
+  3. **Vibrations aux moments clés**, avec les effets nommés d'Android (« moins, c'est mieux ») : un tic quand une feuille qu'on tire franchit le seuil qui la fermera (et dans l'autre sens) ; l'effet d'appui long quand les raccourcis du dock s'ouvrent ; marche et arrêt sur les commandes de la Maison et les interrupteurs des réglages ; un tic fin en se déplaçant dans l'arc d'Écoute ; une confirmation à l'envoi d'un message. Rien d'autre ne vibre. Le réglage de vibration du téléphone s'applique.
+  4. **Des ressorts plutôt que des durées fixes** pour tout ce qui se déplace (feuilles, recherche, Accueil ⇄ Écoute) : un ressort sans rebond (amorti critique), qui garde l'élan du doigt quand on lâche, réglé pour qu'un geste calme dure à peu près comme avant. Les fondus gardent leurs durées. Avec « réduire les animations », rien ne bouge, comme avant. Accueil ⇄ Écoute reste à 20 images/s au plus.
+  5. **Retour prédictif** : pendant le geste retour, ce qui va se fermer le montre déjà. Une feuille rétrécit un peu depuis son bas (comme les feuilles de Material 3) ; la recherche et les réglages rétrécissent légèrement avec des coins arrondis ; le menu des raccourcis s'efface ; sur Écoute, le geste fait remonter l'arche d'une partie du chemin vers l'Accueil. Lâcher ferme, revenir en arrière annule, et tout revient en place par le ressort.
+  6. **Les apps s'ouvrent depuis leur icône** (point 2.3) : une app lancée depuis le dock, la recherche ou la feuille des apps média part de l'endroit touché et s'agrandit jusqu'à remplir l'écran (`ActivityOptions.makeClipRevealAnimation`, à partir des bornes de l'élément touché). La fermeture reste celle d'Android : un launcher autre que celui du système ne la dessine pas. Rien ne coûte en batterie.
