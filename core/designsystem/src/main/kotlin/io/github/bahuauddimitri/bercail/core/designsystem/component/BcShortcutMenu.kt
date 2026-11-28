@@ -29,9 +29,12 @@ import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcShapes
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSizes
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSpacing
 
-/** A shortcut of an app (« Nouvel onglet »): its name, its icon in one colour, or its initial without one. */
+/**
+ * A shortcut of an app (« Nouvel onglet »): its name, its icon in one colour, or its initial without one. A touch
+ * calls [onClick] with where its row is on the screen, for the app to grow out of it.
+ */
 @Immutable
-data class BcShortcut(val label: String, val glyph: ImageBitmap?, val onClick: () -> Unit)
+data class BcShortcut(val label: String, val glyph: ImageBitmap?, val onClick: (BcBounds?) -> Unit)
 
 /**
  * The shortcuts of an app in a small glass menu: one row per shortcut, its icon in a fine ring and its name; a
@@ -54,16 +57,19 @@ fun BcShortcutMenu(shortcuts: List<BcShortcut>, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ShortcutRow(shortcut: BcShortcut) {
+    val origin = rememberBcOrigin()
+    val open = { shortcut.onClick(origin.bounds()) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = BcSizes.listRow)
-            .clickable(onClick = shortcut.onClick)
+            .opensFrom(origin)
+            .clickable(onClick = open)
             .clearAndSetSemantics {
                 contentDescription = shortcut.label
                 role = Role.Button
                 onClick {
-                    shortcut.onClick()
+                    open()
                     true
                 }
             }

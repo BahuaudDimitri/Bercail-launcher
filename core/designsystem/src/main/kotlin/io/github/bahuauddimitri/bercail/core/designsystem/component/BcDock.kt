@@ -47,15 +47,16 @@ import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSpacing
 const val BC_DOCK_ROOM = 5
 
 /**
- * An app of the dock: its name, read out but never written, and its glyph, or its initial without one. A long press
- * calls [onLongClick], which asks for its shortcuts; without it, a long press does nothing.
+ * An app of the dock: its name, read out but never written, and its glyph, or its initial without one. A touch calls
+ * [onClick] with where the icon is on the screen, for the app to grow out of it. A long press calls [onLongClick],
+ * which asks for its shortcuts; without it, a long press does nothing.
  */
 @Immutable
 data class BcDockApp(
     val name: String,
     val glyph: ImageBitmap?,
     val onLongClick: (() -> Unit)? = null,
-    val onClick: () -> Unit
+    val onClick: (BcBounds?) -> Unit
 )
 
 /**
@@ -86,17 +87,20 @@ fun BcDock(apps: List<BcDockApp>, modifier: Modifier = Modifier, menu: BcDockMen
 private fun DockIcon(app: BcDockApp, menu: BcDockMenu?) {
     // A long press never opens the app: without shortcuts to ask for, it does nothing.
     val longClick = app.onLongClick ?: {}
+    val origin = rememberBcOrigin()
+    val open = { app.onClick(origin.bounds()) }
     Box(
         Modifier
             .size(BcSizes.dock)
+            .opensFrom(origin)
             .clip(BcShapes.pill)
             // The phone vibrates once the menu opens, not at the press: without a menu, nothing vibrates.
-            .combinedClickable(hapticFeedbackEnabled = false, onLongClick = longClick, onClick = app.onClick)
+            .combinedClickable(hapticFeedbackEnabled = false, onLongClick = longClick, onClick = open)
             .clearAndSetSemantics {
                 contentDescription = app.name
                 role = Role.Button
                 onClick {
-                    app.onClick()
+                    open()
                     true
                 }
                 app.onLongClick?.let { ask ->
