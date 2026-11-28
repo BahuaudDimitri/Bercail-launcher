@@ -160,6 +160,7 @@ private fun LazyListScope.found(
         BcListRow(
             title = control.name,
             onClick = { actions.onToggleControl(control.id) },
+            toggles = control.isOn,
             subtitle = control.state,
             leading = BcLeading.Icon(control.icon),
             found = foundIn(control.name, state.query)

@@ -5,7 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -75,12 +78,35 @@ class SearchListUiTest {
     private fun showResults(results: SearchResults) {
         val state = SearchUiState(open = true, query = "x", results = results)
         compose.setContent {
-            BcTheme {
-                Box(Modifier.fillMaxSize().background(BcColors.base)) {
-                    SearchList(state, search, search.icons, links = links)
+            CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+                BcTheme {
+                    Box(Modifier.fillMaxSize().background(BcColors.base)) {
+                        SearchList(state, search, search.icons, links = links)
+                    }
                 }
             }
         }
+    }
+
+    private val haptics = RecordingHaptics()
+
+    @Test
+    fun `basculer une commande de la maison depuis sa ligne vibre « arrêt » ou « marche », comme son anneau`() {
+        showResults(SearchResults(controls = Samples.home.filter { it.id == "salon" || it.id == "cine" }))
+
+        compose.onNodeWithText("Salon").performClick()
+        compose.onNodeWithText("Cinéma").performClick()
+
+        assertThat(haptics.felt).containsExactly(HapticFeedbackType.ToggleOff, HapticFeedbackType.ToggleOn)
+    }
+
+    @Test
+    fun `toucher une ligne qui ouvre quelque chose ne vibre pas`() {
+        showResults(SearchResults(settings = true))
+
+        compose.onNodeWithText("Réglages de Bercail").performClick()
+
+        assertThat(haptics.felt).isEmpty()
     }
 
     /** How far from the top of the screen this text starts. */

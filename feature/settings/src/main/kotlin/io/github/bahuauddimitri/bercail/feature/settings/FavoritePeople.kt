@@ -40,17 +40,19 @@ fun FavoritePeopleScreen(
         BcSectionLabel(if (full) FULL else "Quatre au plus, dans l'ordre où tu les choisis")
         state.people.forEach { person ->
             val favorite = person.id in chosen
+            val canFlip = favorite || !full
             BcListRow(
                 title = person.name,
                 onClick = { onToggle(person.id) },
                 subtitle = person.network,
                 leading = BcLeading.Initials(person.initials),
+                toggles = favorite.takeIf { canFlip },
                 trailing = {
                     BcSwitch(
                         checked = favorite,
                         onCheckedChange = { onToggle(person.id) },
                         contentDescription = null,
-                        enabled = favorite || !full
+                        enabled = canFlip
                     )
                 }
             )

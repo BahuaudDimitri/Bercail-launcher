@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -157,6 +158,35 @@ class BcHapticsUiTest {
 
         on = true
         compose.waitForIdle()
+
+        assertThat(haptics.felt).isEmpty()
+    }
+
+    private fun row(toggles: Boolean?) = show { BcListRow("Salon", onClick = {}, toggles = toggles) }
+
+    @Test
+    fun `une ligne dont le toucher allume ce qu'elle bascule vibre « marche »`() {
+        row(toggles = false)
+
+        compose.onNodeWithText("Salon").performClick()
+
+        assertThat(haptics.felt).containsExactly(HapticFeedbackType.ToggleOn)
+    }
+
+    @Test
+    fun `une ligne dont le toucher éteint ce qu'elle bascule vibre « arrêt »`() {
+        row(toggles = true)
+
+        compose.onNodeWithText("Salon").performClick()
+
+        assertThat(haptics.felt).containsExactly(HapticFeedbackType.ToggleOff)
+    }
+
+    @Test
+    fun `une ligne dont le toucher ouvre autre chose ne vibre pas`() {
+        row(toggles = null)
+
+        compose.onNodeWithText("Salon").performClick()
 
         assertThat(haptics.felt).isEmpty()
     }

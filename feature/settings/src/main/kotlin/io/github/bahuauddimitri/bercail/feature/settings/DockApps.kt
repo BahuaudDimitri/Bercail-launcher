@@ -72,6 +72,8 @@ private fun AppRow(
         subtitle = place?.let { "Place $it · toucher pour changer l'icône" },
         subtitleLines = 2,
         leading = BcLeading.Initials(app.name.take(1).uppercase()),
+        // The row flips the switch only when it does not open the icon picker, and when the switch can move.
+        toggles = (place != null).takeIf { onClick == null && enabled },
         trailing = {
             BcSwitch(
                 checked = place != null,

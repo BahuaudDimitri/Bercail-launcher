@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
@@ -56,6 +57,9 @@ enum class BcRowEmphasis { Normal, Dimmed, Accent }
  * One row of a list: apps, search results, events of the day. 50 dp high, with no background, even when it stands
  * out. The letters of the title in [found] (what was typed in the search) are drawn in the accent of the moment. The
  * subtitle holds on [subtitleLines] lines, then is cut; the row grows with it.
+ * When touching the row turns something on or off (its switch, a home control), [toggles] says whether it is on
+ * now: the touch then vibrates « on » or « off », as the switch itself would. Left null, the touch opens something
+ * and does not vibrate.
  */
 @Composable
 fun BcListRow(
@@ -68,14 +72,19 @@ fun BcListRow(
     emphasis: BcRowEmphasis = BcRowEmphasis.Normal,
     titleStyle: BcTextStyle = BcTextStyle.ListTitle,
     found: IntRange? = null,
+    toggles: Boolean? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = ROW_HEIGHT)
             .clip(ROW_SHAPE)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button) {
+                toggles?.let { haptics.performToggle(!it) }
+                onClick()
+            }
             .alpha(if (emphasis == BcRowEmphasis.Dimmed) DIMMED_ALPHA else 1f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ROW_GAP)

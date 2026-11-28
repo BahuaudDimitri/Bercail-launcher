@@ -1,7 +1,10 @@
 package io.github.bahuauddimitri.bercail.feature.settings
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
@@ -70,16 +73,20 @@ class SettingsUiTest {
                 world.messages
             )
         compose.setContent {
-            BcTheme {
-                SettingsRoute(
-                    settings,
-                    onBack = { closed++ },
-                    onAskAccess = { asked += it },
-                    onOpenAccessPage = { pages += it }
-                )
+            CompositionLocalProvider(LocalHapticFeedback provides haptics) {
+                BcTheme {
+                    SettingsRoute(
+                        settings,
+                        onBack = { closed++ },
+                        onAskAccess = { asked += it },
+                        onOpenAccessPage = { pages += it }
+                    )
+                }
             }
         }
     }
+
+    private val haptics = RecordingHaptics()
 
     private val stored: Settings get() = world.settings.settings.value
 
@@ -236,6 +243,27 @@ class SettingsUiTest {
         compose.onNodeWithText("Julien").performScrollTo().performClick()
 
         assertThat(stored.favoritePeople).containsExactly("lea", "tom", "team", "mum")
+    }
+
+    @Test
+    fun `toucher la ligne d'une personne vibre « arrêt » en la retirant, « marche » en l'ajoutant`() {
+        show()
+        compose.onNodeWithText("Personnes favorites").performScrollTo().performClick()
+
+        compose.onNodeWithText("Tom").performScrollTo().performClick()
+        compose.onNodeWithText("Julien").performScrollTo().performClick()
+
+        assertThat(haptics.felt).containsExactly(HapticFeedbackType.ToggleOff, HapticFeedbackType.ToggleOn)
+    }
+
+    @Test
+    fun `avec quatre favoris, toucher la ligne d'une cinquième personne ne vibre pas`() {
+        show()
+        compose.onNodeWithText("Personnes favorites").performScrollTo().performClick()
+
+        compose.onNodeWithText("Julien").performScrollTo().performClick()
+
+        assertThat(haptics.felt).isEmpty()
     }
 
     // ---------- what plays ----------
@@ -557,6 +585,38 @@ class SettingsUiTest {
         compose.onNodeWithText("Spotify").performScrollTo().performClick()
 
         assertThat(stored.dockApps).containsExactly("chrome", "téléphone", "beeper", "appareil photo", "agenda")
+    }
+
+    @Test
+    fun `toucher la ligne d'une app hors du dock l'y met et vibre « marche », comme son interrupteur`() {
+        show()
+        openDock()
+
+        compose.onNode(isToggleable() and hasAnySibling(hasText("Beeper")), useUnmergedTree = true).performClick()
+        compose.onNodeWithText("Spotify").performScrollTo().performClick()
+
+        assertThat(haptics.felt).containsExactly(HapticFeedbackType.ToggleOff, HapticFeedbackType.ToggleOn)
+    }
+
+    @Test
+    fun `toucher la ligne d'une app du dock ouvre le choix de son icône, sans vibrer`() {
+        show()
+        openDock()
+
+        compose.onNodeWithText("Beeper").performScrollTo().performClick()
+
+        assertThat(stored.dockApps).containsExactly("chrome", "téléphone", "beeper", "appareil photo", "agenda")
+        assertThat(haptics.felt).isEmpty()
+    }
+
+    @Test
+    fun `avec cinq apps dans le dock, toucher la ligne d'une sixième ne vibre pas`() {
+        show()
+        openDock()
+
+        compose.onNodeWithText("Spotify").performScrollTo().performClick()
+
+        assertThat(haptics.felt).isEmpty()
     }
 
     private fun openDock() = compose.onNodeWithText("Dock").performScrollTo().performClick()
