@@ -39,6 +39,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isNotEqualTo
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
 import io.github.bahuauddimitri.bercail.core.domain.agenda.AgendaEvent
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAction
@@ -66,7 +67,7 @@ class HomeScreenUiTest {
     private val opened = mutableListOf<String>()
     private val links = object : HomeLinks {
         override fun onAskAccess(access: Access) = opened.add("demande d'accès $access").let {}
-        override fun onOpenMessagesApp() = opened.add("app de messages").let {}
+        override fun onOpenMessagesApp(from: SourceBounds?) = opened.add("app de messages").let {}
         override fun onOpenHomeApp() = opened.add("app de la maison").let {}
         override fun onOpenAppSettings() = opened.add("page de Bercail dans les Paramètres").let {}
     }

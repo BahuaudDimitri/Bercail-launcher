@@ -35,6 +35,7 @@ import io.github.bahuauddimitri.bercail.core.designsystem.motion.BcHeldTransitio
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.rememberBcHeldTransition
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMomentScope
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaState
 import io.github.bahuauddimitri.bercail.core.domain.screen.HomeBackground
@@ -77,7 +78,9 @@ interface HomeActions :
 interface HomeLinks {
     /** Asks the user, on Android's own screen, to let Bercail read something on the phone. */
     fun onAskAccess(access: Access) = Unit
-    fun onOpenMessagesApp() = Unit
+
+    /** Shows the messaging app, growing out of [from], the place of what was touched, if given. */
+    fun onOpenMessagesApp(from: SourceBounds? = null) = Unit
 
     fun onOpenHomeApp() = Unit
 

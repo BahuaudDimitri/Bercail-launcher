@@ -44,6 +44,8 @@ import io.github.bahuauddimitri.bercail.core.designsystem.component.BcIcons
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcText
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextColor
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextStyle
+import io.github.bahuauddimitri.bercail.core.designsystem.component.opensFrom
+import io.github.bahuauddimitri.bercail.core.designsystem.component.rememberBcOrigin
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.BackGestureAlong
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.BcHeldTransition
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAction
@@ -134,10 +136,12 @@ private fun PlayerContent(
         )
         Titles(content, below.padding(top = layout.titlesTop).then(appearing))
         Remote(loaded, actions, Modifier.padding(top = layout.remoteTop).then(appearing))
+        // The app grows out of the button.
+        val origin = rememberBcOrigin()
         BcButton(
             "Ouvrir dans ${content.app}",
-            onClick = actions::onOpenMediaApp,
-            modifier = Modifier.padding(top = layout.openTop).then(appearing)
+            onClick = { actions.onOpenMediaApp(origin.bounds().asSource()) },
+            modifier = Modifier.padding(top = layout.openTop).then(appearing).opensFrom(origin)
         )
         BcIcon(
             BcIcons.ChevronUp,

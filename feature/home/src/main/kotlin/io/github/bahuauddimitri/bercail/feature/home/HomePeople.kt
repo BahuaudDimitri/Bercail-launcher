@@ -15,6 +15,9 @@ import io.github.bahuauddimitri.bercail.core.designsystem.component.BcRingTone
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcRowSwipe
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcSummaryLeading
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcSummaryRow
+import io.github.bahuauddimitri.bercail.core.designsystem.component.opensFrom
+import io.github.bahuauddimitri.bercail.core.designsystem.component.rememberBcOrigin
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
 import io.github.bahuauddimitri.bercail.core.domain.messages.LINK_MESSAGES
 import io.github.bahuauddimitri.bercail.core.domain.messages.MESSAGES_NOT_LINKED
@@ -25,7 +28,12 @@ import io.github.bahuauddimitri.bercail.core.domain.messages.allMessagesDescript
  * Beeper is linked, sliding the line to the right shows the messaging app ([onOpenApp]).
  */
 @Composable
-internal fun SummaryLine(state: HomeUiState, onClick: () -> Unit, onClickLabel: String, onOpenApp: () -> Unit) {
+internal fun SummaryLine(
+    state: HomeUiState,
+    onClick: () -> Unit,
+    onClickLabel: String,
+    onOpenApp: (SourceBounds?) -> Unit
+) {
     if (!state.messagesAllowed) {
         BcSummaryRow(
             text = MESSAGES_NOT_LINKED,
@@ -37,14 +45,17 @@ internal fun SummaryLine(state: HomeUiState, onClick: () -> Unit, onClickLabel: 
         return
     }
     val favoriteIds = state.favorites.map { it.id }
+    // Slid to the right, the messaging app grows out of the line.
+    val origin = rememberBcOrigin()
     BcSummaryRow(
         text = state.messages.detail,
         strong = state.messages.headline,
         aside = state.homeSummary,
         leading = BcSummaryLeading.Dots(state.messages.senders.map { pastelOf(it.id, favoriteIds) }),
         onClick = onClick,
+        modifier = Modifier.opensFrom(origin),
         onClickLabel = onClickLabel,
-        swipe = BcRowSwipe(OPEN_MESSAGES_APP, onOpenApp)
+        swipe = BcRowSwipe(OPEN_MESSAGES_APP) { onOpenApp(origin.bounds().asSource()) }
     )
 }
 

@@ -14,6 +14,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
 import io.github.bahuauddimitri.bercail.core.domain.screen.HomePage
 import io.github.bahuauddimitri.bercail.core.testing.FakeWorld
@@ -35,7 +36,7 @@ class HomeSwipeUiTest {
 
     private val opened = mutableListOf<String>()
     private val links = object : HomeLinks {
-        override fun onOpenMessagesApp() = opened.add("app de messages").let {}
+        override fun onOpenMessagesApp(from: SourceBounds?) = opened.add("app de messages").let {}
     }
     private lateinit var home: HomeViewModel
 

@@ -22,6 +22,8 @@ import io.github.bahuauddimitri.bercail.core.designsystem.component.BcSheetHeade
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcText
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextColor
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextStyle
+import io.github.bahuauddimitri.bercail.core.designsystem.component.opensFrom
+import io.github.bahuauddimitri.bercail.core.designsystem.component.rememberBcOrigin
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSizes
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSpacing
 import io.github.bahuauddimitri.bercail.core.domain.Picture
@@ -73,9 +75,12 @@ private fun ColumnScope.MediaApps(rows: List<MediaAppRow>, actions: HomeActions)
                     )
                 }
             }
+            // The app grows out of its line.
+            val origin = rememberBcOrigin()
             BcListRow(
                 title = row.app.name,
-                onClick = { actions.onOpenApp(row.app.id) },
+                onClick = { actions.onOpenApp(row.app.id, origin.bounds().asSource()) },
+                modifier = Modifier.opensFrom(origin),
                 subtitle = row.resume,
                 leading =
                     icon.asImage()?.let(BcLeading::Picture) ?: BcLeading.Initials(row.app.name.take(1).uppercase()),

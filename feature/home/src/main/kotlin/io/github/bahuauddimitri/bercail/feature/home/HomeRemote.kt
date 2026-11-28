@@ -1,6 +1,7 @@
 package io.github.bahuauddimitri.bercail.feature.home
 
 import io.github.bahuauddimitri.bercail.core.domain.Picture
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppsSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAction
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAppsSource
@@ -33,11 +34,14 @@ interface ListenActions {
     /** Opens or closes the « Écouter » sheet, where the music pill leads while nothing is loaded. */
     fun onListenOpenChange(open: Boolean)
 
-    /** Shows what is loaded in its own app. */
-    fun onOpenMediaApp()
+    /** Shows what is loaded in its own app, growing out of [from], the place of what was touched, if given. */
+    fun onOpenMediaApp(from: SourceBounds? = null)
 
-    /** Opens an app as it was left: a media app chosen in the « Écouter » sheet, an app of the dock. */
-    fun onOpenApp(appId: String)
+    /**
+     * Opens an app as it was left: a media app chosen in the « Écouter » sheet, an app of the dock; it grows out of
+     * [from], the place of what was touched, if given.
+     */
+    fun onOpenApp(appId: String, from: SourceBounds? = null)
 
     /**
      * Asks the main media app to play again what it last played, without leaving the home screen. If nothing
@@ -86,9 +90,9 @@ internal class HomeRemote(private val sources: ListenSources) :
         sheetOpen.value = open
     }
 
-    override fun onOpenMediaApp() = media.openApp()
+    override fun onOpenMediaApp(from: SourceBounds?) = media.openApp(from)
 
-    override fun onOpenApp(appId: String) = sources.apps.open(appId)
+    override fun onOpenApp(appId: String, from: SourceBounds?) = sources.apps.open(appId, from)
 
     override fun onResume(appId: String) {
         media.resume()

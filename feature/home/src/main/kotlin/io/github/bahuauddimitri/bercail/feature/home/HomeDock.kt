@@ -9,6 +9,7 @@ import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDockApp
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDockMenu
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcShortcut
 import io.github.bahuauddimitri.bercail.core.domain.Picture
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.apps.App
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppShortcut
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppsSource
@@ -42,8 +43,8 @@ interface DockActions {
     /** Closes the menu of shortcuts: the back gesture, a touch beside it, the Home button. */
     fun onCloseDockMenu()
 
-    /** Opens the app on a shortcut of its menu, which closes. */
-    fun onOpenShortcut(shortcut: AppShortcut)
+    /** Opens the app on a shortcut of its menu, which closes; it grows out of [from], the touched row, if given. */
+    fun onOpenShortcut(shortcut: AppShortcut, from: SourceBounds? = null)
 
     /** The icon of a shortcut in one colour; nothing for its initial. */
     suspend fun shortcutGlyphOf(shortcut: AppShortcut): Picture?
@@ -80,9 +81,9 @@ internal class HomeDock(private val apps: AppsSource) :
         open.value = null
     }
 
-    override fun onOpenShortcut(shortcut: AppShortcut) {
+    override fun onOpenShortcut(shortcut: AppShortcut, from: SourceBounds?) {
         onCloseDockMenu()
-        apps.openShortcut(shortcut)
+        apps.openShortcut(shortcut, from)
     }
 
     override suspend fun shortcutGlyphOf(shortcut: AppShortcut): Picture? = apps.shortcutGlyph(shortcut)
@@ -94,7 +95,8 @@ internal class HomeDock(private val apps: AppsSource) :
  * The apps of the dock, each drawn in one colour once it first shows: by the icon chosen for it in [icons], or by
  * the chosen [iconPack] if it draws it;
  * until then, and without one, its initial.
- * A long press asks for the shortcuts of the app; while [menu] is open, they stand above its icon.
+ * A touch opens the app ([onOpenApp]), growing out of its icon. A long press asks for the shortcuts of the app; while
+ * [menu] is open, they stand above its icon.
  */
 @Composable
 internal fun Dock(
@@ -103,7 +105,7 @@ internal fun Dock(
     icons: Map<String, DockIcon>,
     menu: DockMenu?,
     actions: DockActions,
-    onOpenApp: (String) -> Unit
+    onOpenApp: (String, SourceBounds?) -> Unit
 ) {
     val dock = apps.map { app ->
         key(app.id) {
@@ -112,7 +114,7 @@ internal fun Dock(
                 value = actions.glyphOf(app.id, iconPack, icon)
             }
             BcDockApp(app.name, glyph.asImage(), onLongClick = { actions.onDockLongPress(app.id) }) {
-                onOpenApp(app.id)
+                onOpenApp(app.id, it.asSource())
             }
         }
     }
@@ -130,6 +132,6 @@ internal fun Dock(
 private fun shortcutsOf(menu: DockMenu, actions: DockActions): List<BcShortcut> = menu.shortcuts.map { shortcut ->
     key(shortcut.appId, shortcut.id) {
         val glyph by produceState<Picture?>(null, shortcut) { value = actions.shortcutGlyphOf(shortcut) }
-        BcShortcut(shortcut.label, glyph.asImage()) { actions.onOpenShortcut(shortcut) }
+        BcShortcut(shortcut.label, glyph.asImage()) { actions.onOpenShortcut(shortcut, it.asSource()) }
     }
 }

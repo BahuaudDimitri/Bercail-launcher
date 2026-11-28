@@ -22,7 +22,10 @@ import io.github.bahuauddimitri.bercail.core.designsystem.component.BcIcons
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcMusicPill
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcPill
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcRowSwipe
+import io.github.bahuauddimitri.bercail.core.designsystem.component.opensFrom
+import io.github.bahuauddimitri.bercail.core.designsystem.component.rememberBcOrigin
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.BcHeldTransition
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaState
 import io.github.bahuauddimitri.bercail.core.domain.screen.HomePage
 
@@ -82,22 +85,24 @@ private fun MusicPill(
     resting: Boolean,
     onOpenListen: () -> Unit,
     onOpenMediaApps: () -> Unit,
-    onOpenApp: () -> Unit,
+    onOpenApp: (SourceBounds?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (media == null) {
         BcPill("Écouter…", onClick = onOpenMediaApps, modifier = modifier, icon = BcIcons.Note)
     } else {
+        // Slid to the right, the app grows out of the pill.
+        val origin = rememberBcOrigin()
         BcMusicPill(
             title = media.content.title,
             artist = media.content.artist,
             cover = media.content.cover.asImage(),
             playing = media.playing,
             onClick = onOpenListen,
-            modifier = modifier,
+            modifier = modifier.opensFrom(origin),
             coverColors = media.content.colors?.pair,
             still = resting,
-            swipe = BcRowSwipe("Ouvrir ${media.content.app}", onOpenApp),
+            swipe = BcRowSwipe("Ouvrir ${media.content.app}") { onOpenApp(origin.bounds().asSource()) },
             // To change app without leaving the home: the same « Écouter » sheet as without content.
             onLongClick = onOpenMediaApps,
             onLongClickLabel = "Apps d'écoute"

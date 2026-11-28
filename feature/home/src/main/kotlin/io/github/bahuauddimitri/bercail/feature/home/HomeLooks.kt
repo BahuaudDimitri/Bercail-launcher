@@ -8,10 +8,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcBrumeColors
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcWeather
+import io.github.bahuauddimitri.bercail.core.designsystem.component.BcBounds
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcIcons
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMoment
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcPastel
 import io.github.bahuauddimitri.bercail.core.domain.Picture
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.home.HomeControl
 import io.github.bahuauddimitri.bercail.core.domain.media.CoverColors
 import io.github.bahuauddimitri.bercail.core.domain.screen.HomePage
@@ -66,6 +68,9 @@ internal fun Picture?.asImage(): ImageBitmap? = remember(this) {
             .asImageBitmap()
     }
 }
+
+/** Where the touched thing is on the screen, as the domain opens an app from it. */
+internal fun BcBounds?.asSource(): SourceBounds? = this?.let { SourceBounds(it.left, it.top, it.right, it.bottom) }
 
 /** Brume without a cover takes the colors of the moment: peach in the morning, blue-green by day, lavender later. */
 internal val DayPart.brume: BcBrumeColors

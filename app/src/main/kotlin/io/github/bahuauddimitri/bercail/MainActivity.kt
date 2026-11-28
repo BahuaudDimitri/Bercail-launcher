@@ -24,6 +24,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
 import io.github.bahuauddimitri.bercail.core.domain.screen.HomePage
 import io.github.bahuauddimitri.bercail.feature.home.HomeLinks
@@ -111,7 +112,7 @@ class MainActivity : ComponentActivity() {
         val homeLinks = object : HomeLinks {
             override fun onAskAccess(access: Access) = questions.ask(access)
             override fun onOpenAppSettings() = sources.phone.openAppSettings()
-            override fun onOpenMessagesApp() = sources.messages.openApp()
+            override fun onOpenMessagesApp(from: SourceBounds?) = sources.messages.openApp(from)
         }
         Box {
             HomeRoute(
