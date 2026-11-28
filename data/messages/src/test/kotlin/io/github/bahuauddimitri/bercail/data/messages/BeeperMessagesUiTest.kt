@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ResolveInfo
+import android.graphics.Rect
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -15,6 +16,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
 import io.github.bahuauddimitri.bercail.core.domain.messages.Conversation
 import io.github.bahuauddimitri.bercail.core.testing.FakeAccess
@@ -272,7 +274,30 @@ class BeeperMessagesUiTest {
 
         messages.openApp()
 
-        assertThat(shadowOf(phone).nextStartedActivity.component?.packageName).isEqualTo("com.beeper.android")
+        val opened = shadowOf(phone).nextStartedActivityForResult
+        assertThat(opened.intent.component?.packageName).isEqualTo("com.beeper.android")
+        assertThat(opened.options).isNull()
+    }
+
+    @Test
+    fun `ouvert depuis la ligne glissée, Beeper s'agrandit depuis elle`() {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage("com.beeper.android")
+        val activity = ActivityInfo().apply {
+            packageName = "com.beeper.android"
+            name = "com.beeper.android.MainActivity"
+        }
+        shadowOf(phone.packageManager).addResolveInfoForIntent(
+            launcher,
+            ResolveInfo().apply {
+                activityInfo = activity
+            }
+        )
+
+        messages.openApp(from = SourceBounds(left = 48, top = 2050, right = 1032, bottom = 2170))
+
+        val opened = shadowOf(phone).nextStartedActivityForResult
+        assertThat(opened.intent.sourceBounds).isEqualTo(Rect(48, 2050, 1032, 2170))
+        assertThat(opened.options.clipReveal()).isEqualTo(Rect(48, 2050, 1032, 2170))
     }
 
     @Test

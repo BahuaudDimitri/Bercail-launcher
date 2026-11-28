@@ -1,5 +1,6 @@
 package io.github.bahuauddimitri.bercail.core.testing
 
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.messages.Conversation
 import io.github.bahuauddimitri.bercail.core.domain.messages.FoundMessage
 import io.github.bahuauddimitri.bercail.core.domain.messages.Message
@@ -38,8 +39,10 @@ class FakeMessagesSource(
     var givesBack = true
 
     /** How many times the messaging app was asked for. */
-    var appOpenings = 0
-        private set
+    val appOpenings: Int get() = appOpenedFrom.size
+
+    /** Where each opening of its app came from, in order: the place of what was touched, or nothing. */
+    val appOpenedFrom = mutableListOf<SourceBounds?>()
 
     private fun historyOf(id: String) = histories.getOrPut(id) { MutableStateFlow(emptyList()) }
 
@@ -76,8 +79,8 @@ class FakeMessagesSource(
     /** The user read the conversation, here or in the messaging app. */
     fun readNow(id: String) = change(id) { it.copy(unread = 0) }
 
-    override fun openApp() {
-        appOpenings++
+    override fun openApp(from: SourceBounds?) {
+        appOpenedFrom += from
     }
 
     /** One more unread message from this person; with a [text], it is also in the conversation. */

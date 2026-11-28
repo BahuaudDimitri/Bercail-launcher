@@ -10,10 +10,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import io.github.bahuauddimitri.bercail.core.domain.Picture
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.apps.App
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppShortcut
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppsSource
@@ -101,13 +103,15 @@ class DeviceApps internal constructor(
 
     override suspend fun packIconGlyph(icon: PackIcon): Picture? = withContext(background) { glyphs.ofPackIcon(icon) }
 
-    override fun open(appId: String) {
+    override fun open(appId: String, from: SourceBounds?) {
         val component = ComponentName.unflattenFromString(appId) ?: return
         val launch = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(component)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-        context.startSafely(launch)
+        // From the place touched, the app grows out of it; from nowhere, it opens as Android opens it.
+        launch.sourceBounds = from?.asRect()
+        context.startSafely(launch, from?.reveal(context)?.toBundle())
     }
 
     private val shortcuts = DeviceShortcuts(this.context)
@@ -117,7 +121,7 @@ class DeviceApps internal constructor(
     override suspend fun shortcutGlyph(shortcut: AppShortcut): Picture? =
         withContext(background) { shortcuts.iconOf(shortcut)?.glyph(context, SHORTCUT_GLYPH_DP) }
 
-    override fun openShortcut(shortcut: AppShortcut) = shortcuts.open(shortcut)
+    override fun openShortcut(shortcut: AppShortcut, from: SourceBounds?) = shortcuts.open(shortcut, from)
 
     /** Every activity Android offers to open from a launcher, except Bercail's own. */
     private fun installed(): List<App> = packages
@@ -186,9 +190,9 @@ private fun Drawable.drawn(size: Int, asLayer: Boolean, margin: Int = 0): Pictur
 private const val LAYER_BLEED = 4
 
 /** Starts an activity of another app; an app that is gone or refuses is not an error for the launcher. */
-internal fun Context.startSafely(intent: Intent) {
+internal fun Context.startSafely(intent: Intent, options: Bundle? = null) {
     try {
-        startActivity(intent)
+        startActivity(intent, options)
     } catch (_: ActivityNotFoundException) {
         // Nothing to open: the screen simply stays where it is.
     } catch (_: SecurityException) {

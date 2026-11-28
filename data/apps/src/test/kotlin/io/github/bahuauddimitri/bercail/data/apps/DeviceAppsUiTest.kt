@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.content.pm.ResolveInfo
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.provider.Settings
@@ -18,6 +19,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -102,6 +104,27 @@ class DeviceAppsUiTest {
 
         assertThat(started.component).isEqualTo(ComponentName("com.spotify.music", "com.spotify.music.Main"))
         assertThat(started.action).isEqualTo(Intent.ACTION_MAIN)
+    }
+
+    @Test
+    fun `une app ouverte depuis ce qu'on a touché s'agrandit depuis cet endroit`() {
+        apps.open("com.spotify.music/.Main", from = SourceBounds(left = 100, top = 2000, right = 232, bottom = 2132))
+
+        val started = shadowOf(phone).nextStartedActivityForResult
+
+        assertThat(started.intent.component).isEqualTo(ComponentName("com.spotify.music", "com.spotify.music.Main"))
+        assertThat(started.intent.sourceBounds).isEqualTo(Rect(100, 2000, 232, 2132))
+        assertThat(started.options.clipReveal()).isEqualTo(Rect(100, 2000, 232, 2132))
+    }
+
+    @Test
+    fun `une app ouverte sans dire d'où s'ouvre comme avant, sans animation demandée`() {
+        apps.open("com.spotify.music/.Main")
+
+        val started = shadowOf(phone).nextStartedActivityForResult
+
+        assertThat(started.intent.sourceBounds).isNull()
+        assertThat(started.options).isNull()
     }
 
     @Test

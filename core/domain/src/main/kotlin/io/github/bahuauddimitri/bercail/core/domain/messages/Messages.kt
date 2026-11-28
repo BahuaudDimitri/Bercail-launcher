@@ -1,5 +1,6 @@
 package io.github.bahuauddimitri.bercail.core.domain.messages
 
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -45,8 +46,11 @@ interface MessagesSource {
     /** The user has seen the conversation: its unread messages no longer count. */
     suspend fun markRead(conversationId: String)
 
-    /** Shows the messaging app, where every conversation is. */
-    fun openApp()
+    /**
+     * Shows the messaging app, where every conversation is, growing out of the place of what was touched if [from]
+     * is given.
+     */
+    fun openApp(from: SourceBounds? = null)
 }
 
 /** The messages line of the folded drawer: one dot per sender, "2 non lus · Léa, Tom". */

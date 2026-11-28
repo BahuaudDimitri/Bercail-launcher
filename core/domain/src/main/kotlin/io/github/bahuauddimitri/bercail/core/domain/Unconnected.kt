@@ -28,7 +28,7 @@ object Unconnected {
 
         override suspend fun markRead(conversationId: String) = Unit
 
-        override fun openApp() = Unit
+        override fun openApp(from: SourceBounds?) = Unit
     }
 
     val home: HomeSource = object : HomeSource {
@@ -46,7 +46,7 @@ object Unconnected {
         override fun next() = Unit
         override fun previous() = Unit
         override fun seekTo(position: Duration) = Unit
-        override fun openApp() = Unit
+        override fun openApp(from: SourceBounds?) = Unit
         override fun resume() = Unit
     }
 }

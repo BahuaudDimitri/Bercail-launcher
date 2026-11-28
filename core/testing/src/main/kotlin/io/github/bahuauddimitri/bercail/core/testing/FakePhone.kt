@@ -1,6 +1,7 @@
 package io.github.bahuauddimitri.bercail.core.testing
 
 import io.github.bahuauddimitri.bercail.core.domain.Picture
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.apps.App
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppShortcut
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppsSource
@@ -18,6 +19,9 @@ class FakeAppsSource(apps: List<App> = emptyList()) : AppsSource {
 
     /** The ids of the apps opened so far, in order. */
     val opened = mutableListOf<String>()
+
+    /** Where each app opened so far came from, in order: the place of what was touched, or nothing. */
+    val openedFrom = mutableListOf<SourceBounds?>()
 
     /** The apps whose icon was asked for so far, in order. */
     val iconRequests = mutableListOf<String>()
@@ -100,8 +104,9 @@ class FakeAppsSource(apps: List<App> = emptyList()) : AppsSource {
         glyphs[key] = Picture(size, size, pixels)
     }
 
-    override fun open(appId: String) {
+    override fun open(appId: String, from: SourceBounds?) {
         opened += appId
+        openedFrom += from
     }
 
     /** The shortcuts each app offers, as given by the tests; none unless given. */
@@ -113,6 +118,9 @@ class FakeAppsSource(apps: List<App> = emptyList()) : AppsSource {
     /** The shortcuts opened so far, in order. */
     val openedShortcuts = mutableListOf<AppShortcut>()
 
+    /** Where each shortcut opened so far came from, in order: the place of the touched row, or nothing. */
+    val openedShortcutsFrom = mutableListOf<SourceBounds?>()
+
     override suspend fun shortcuts(appId: String): List<AppShortcut> {
         shortcutRequests += appId
         return offeredShortcuts[appId].orEmpty()
@@ -121,8 +129,9 @@ class FakeAppsSource(apps: List<App> = emptyList()) : AppsSource {
     /** A shortcut has the glyph painted under its id ([paintGlyph]). */
     override suspend fun shortcutGlyph(shortcut: AppShortcut): Picture? = glyphs[shortcut.id]
 
-    override fun openShortcut(shortcut: AppShortcut) {
+    override fun openShortcut(shortcut: AppShortcut, from: SourceBounds?) {
         openedShortcuts += shortcut
+        openedShortcutsFrom += from
     }
 
     fun install(app: App) = apps.update { it + app }

@@ -1,5 +1,6 @@
 package io.github.bahuauddimitri.bercail.core.testing
 
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAction
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaContent
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaSource
@@ -30,8 +31,10 @@ class FakeMediaSource(
     private val actions: Set<MediaAction> = MediaAction.entries.toSet()
 ) : MediaSource {
     /** How many times its app was asked to open. */
-    var appOpenings = 0
-        private set
+    val appOpenings: Int get() = appOpenedFrom.size
+
+    /** Where each opening of its app came from, in order: the place of what was touched, or nothing. */
+    val appOpenedFrom = mutableListOf<SourceBounds?>()
 
     private data class Playback(
         val playlist: List<MediaContent>,
@@ -74,8 +77,8 @@ class FakeMediaSource(
 
     override fun seekTo(position: Duration) = whenLoaded { it.copy(position = position) }
 
-    override fun openApp() {
-        appOpenings++
+    override fun openApp(from: SourceBounds?) {
+        appOpenedFrom += from
     }
 
     /** What the app that played last plays again when asked to resume. Empty: that app is gone, nothing answers. */

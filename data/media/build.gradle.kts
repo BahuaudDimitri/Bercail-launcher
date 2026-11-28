@@ -8,6 +8,8 @@ android {
 
 dependencies {
     implementation(project(":core:domain"))
+    // Opens an app growing out of the place touched, as :data:apps opens the others.
+    implementation(project(":data:apps"))
     // The two colors of a cover, which tint Brume.
     implementation(libs.androidx.palette)
     // The file format of what was last heard; where the file lives is decided by the app.

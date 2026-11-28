@@ -1,6 +1,7 @@
 package io.github.bahuauddimitri.bercail.core.domain.media
 
 import io.github.bahuauddimitri.bercail.core.domain.Picture
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.Flow
@@ -73,8 +74,8 @@ interface MediaSource {
     fun previous()
     fun seekTo(position: Duration)
 
-    /** Shows what is loaded in its own app. */
-    fun openApp()
+    /** Shows what is loaded in its own app, growing out of the place of what was touched if [from] is given. */
+    fun openApp(from: SourceBounds? = null)
 
     /**
      * Asks the app that played last to play again, as the button of a headset does. Nothing is loaded yet: if

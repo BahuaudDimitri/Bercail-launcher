@@ -7,6 +7,7 @@ import android.content.pm.LauncherApps
 import android.content.pm.ShortcutInfo
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.Icon
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,6 +19,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import io.github.bahuauddimitri.bercail.core.domain.Picture
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppShortcut
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppShortcut.Kind
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +44,7 @@ class AppShortcutsUiTest {
 
     @Before
     fun bercailIsTheHomeApp() {
-        StartedShortcuts.started.clear()
+        StartedShortcuts.clear()
         shadowOf(launcher).setHasShortcutHostPermission(true)
     }
 
@@ -134,6 +136,21 @@ class AppShortcutsUiTest {
         apps.openShortcut(apps.shortcuts(id).single())
 
         assertThat(StartedShortcuts.started).containsExactly("com.android.chrome/new_tab")
+        assertThat(StartedShortcuts.bounds).containsExactly(null)
+        assertThat(StartedShortcuts.options).containsExactly(null)
+    }
+
+    @Test
+    fun `un raccourci ouvert depuis sa ligne s'agrandit depuis elle`() = runBlocking {
+        offer("new_tab", "Nouvel onglet", flags = MANIFEST)
+
+        apps.openShortcut(
+            apps.shortcuts(id).single(),
+            from = SourceBounds(left = 60, top = 1500, right = 700, bottom = 1644)
+        )
+
+        assertThat(StartedShortcuts.bounds).containsExactly(Rect(60, 1500, 700, 1644))
+        assertThat(StartedShortcuts.options.single().clipReveal()).isEqualTo(Rect(60, 1500, 700, 1644))
     }
 
     private companion object {

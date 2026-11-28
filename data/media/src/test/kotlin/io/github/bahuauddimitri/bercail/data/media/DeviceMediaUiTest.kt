@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.media.AudioManager
 import android.media.session.PlaybackState
 import android.view.KeyEvent
@@ -23,6 +24,7 @@ import assertk.assertions.isGreaterThan
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAction
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaContent
@@ -516,6 +518,39 @@ class DeviceMediaUiTest {
         assertThat(opened.component).isEqualTo(icon)
         assertThat(opened.categories.orEmpty()).contains(Intent.CATEGORY_LAUNCHER)
     }
+
+    @Test
+    fun `ouverte depuis ce qu'on a touché, l'app qui joue s'agrandit depuis cet endroit`() = runTest(dispatcher) {
+        val spotify = apps.open(SPOTIFY)
+        val player = Intent("now playing").setPackage(SPOTIFY)
+        shadowOf(spotify).setSessionActivity(PendingIntent.getActivity(phone, 0, player, PendingIntent.FLAG_IMMUTABLE))
+        watch()
+
+        media.openApp(from = SourceBounds(left = 300, top = 1700, right = 780, bottom = 1820))
+
+        val opened = shadowOf(phone).nextStartedActivityForResult
+        assertThat(opened.intent.action).isEqualTo("now playing")
+        assertThat(opened.options.clipReveal()).isEqualTo(Rect(300, 1700, 780, 1820))
+    }
+
+    @Test
+    fun `ouverte comme par son icône depuis ce qu'on a touché, elle s'agrandit aussi depuis cet endroit`() =
+        runTest(dispatcher) {
+            val icon = ComponentName(SPOTIFY, "$SPOTIFY.MainActivity")
+            shadowOf(phone.packageManager).addActivityIfNotPresent(icon)
+            shadowOf(phone.packageManager).addIntentFilterForActivity(
+                icon,
+                IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
+            )
+            apps.open(SPOTIFY)
+            watch()
+
+            media.openApp(from = SourceBounds(left = 300, top = 1700, right = 780, bottom = 1820))
+
+            val opened = shadowOf(phone).nextStartedActivityForResult
+            assertThat(opened.intent.sourceBounds).isEqualTo(Rect(300, 1700, 780, 1820))
+            assertThat(opened.options.clipReveal()).isEqualTo(Rect(300, 1700, 780, 1820))
+        }
 
     @Test
     fun `le contenu dit quelle app le joue, nommée comme les apps installées`() = runTest(dispatcher) {

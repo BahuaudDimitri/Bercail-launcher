@@ -12,11 +12,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
 import io.github.bahuauddimitri.bercail.core.domain.access.AccessSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaState
 import io.github.bahuauddimitri.bercail.core.domain.media.shownAmong
+import io.github.bahuauddimitri.bercail.data.apps.asRect
+import io.github.bahuauddimitri.bercail.data.apps.reveal
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineDispatcher
@@ -111,8 +114,8 @@ class DeviceMedia internal constructor(
 
     override fun seekTo(position: Duration) = press { seekTo(position.inWholeMilliseconds) }
 
-    override fun openApp() {
-        shown.value?.session?.let(context::show)
+    override fun openApp(from: SourceBounds?) {
+        shown.value?.session?.let { context.show(it, from) }
     }
 
     /** The play button of the phone itself: Android hands it to the app that played last, as for a headset. */
@@ -160,21 +163,22 @@ class DeviceMedia internal constructor(
 
 /**
  * Shows what [session] plays in its own app: by the way the app itself offers (its player, its video), otherwise
- * as its icon opens it.
+ * as its icon opens it. [from] the place touched, the app grows out of it.
  */
-private fun Context.show(session: MediaController) {
-    if (session.sessionActivity?.sentFrom(this) == true) return
+private fun Context.show(session: MediaController, from: SourceBounds?) {
+    if (session.sessionActivity?.sentFrom(this, from) == true) return
     val launch = packageManager.getLaunchIntentForPackage(session.packageName) ?: return
+    launch.sourceBounds = from?.asRect()
     try {
-        startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), from?.reveal(this)?.toBundle())
     } catch (_: ActivityNotFoundException) {
         // The app is gone: the screen simply stays where it is.
     }
 }
 
-private fun PendingIntent.sentFrom(context: Context): Boolean = try {
+private fun PendingIntent.sentFrom(context: Context, from: SourceBounds?): Boolean = try {
     // The user asked for it with a touch: Android may let the app come to the front.
-    val allowed = ActivityOptions.makeBasic()
+    val allowed = (from?.reveal(context) ?: ActivityOptions.makeBasic())
         .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE)
     send(context, 0, null, null, null, null, allowed.toBundle())
     true

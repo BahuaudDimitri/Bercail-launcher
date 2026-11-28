@@ -4,12 +4,15 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
 import io.github.bahuauddimitri.bercail.core.domain.access.AccessSource
 import io.github.bahuauddimitri.bercail.core.domain.messages.Conversation
 import io.github.bahuauddimitri.bercail.core.domain.messages.FoundMessage
 import io.github.bahuauddimitri.bercail.core.domain.messages.Message
 import io.github.bahuauddimitri.bercail.core.domain.messages.MessagesSource
+import io.github.bahuauddimitri.bercail.data.apps.asRect
+import io.github.bahuauddimitri.bercail.data.apps.reveal
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
@@ -126,10 +129,12 @@ class BeeperMessages(
         withContext(background) { beeper.chat(conversationId) }?.let { seen.note(conversationId, it.stamp) }
     }
 
-    override fun openApp() {
+    override fun openApp(from: SourceBounds?) {
         val beeperApp = context.packageManager.getLaunchIntentForPackage(BeeperAccess.PACKAGE) ?: return
+        // From the place touched, Beeper grows out of it.
+        beeperApp.sourceBounds = from?.asRect()
         try {
-            context.startActivity(beeperApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(beeperApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), from?.reveal(context)?.toBundle())
         } catch (_: ActivityNotFoundException) {
             // Beeper went away in between: the screen simply stays where it is.
         }

@@ -1,6 +1,7 @@
 package io.github.bahuauddimitri.bercail.core.domain.apps
 
 import io.github.bahuauddimitri.bercail.core.domain.Picture
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import kotlinx.coroutines.flow.Flow
 
 /** An installed app the launcher can open. [id] names it for good: its name may change with the language. */
@@ -33,7 +34,8 @@ interface AppsSource {
     /** One drawing of a pack as a small white glyph, as the dock would draw it; nothing when it is gone or empty. */
     suspend fun packIconGlyph(icon: PackIcon): Picture?
 
-    fun open(appId: String)
+    /** Opens the app as it was left; [from] the place of what was touched, it grows out of it ([SourceBounds]). */
+    fun open(appId: String, from: SourceBounds? = null)
 
     /**
      * The shortcuts an app offers into itself, read when asked (a long press in the dock), in no order
@@ -45,8 +47,11 @@ interface AppsSource {
     /** The icon of a shortcut as a white glyph, like the glyph of an app; nothing when it has none that reads. */
     suspend fun shortcutGlyph(shortcut: AppShortcut): Picture?
 
-    /** Opens the app on its shortcut. A shortcut that is gone or turned off opens nothing. */
-    fun openShortcut(shortcut: AppShortcut)
+    /**
+     * Opens the app on its shortcut, growing out of the place of the touched row if [from] is given. A shortcut that
+     * is gone or turned off opens nothing.
+     */
+    fun openShortcut(shortcut: AppShortcut, from: SourceBounds? = null)
 }
 
 /** The few places outside Bercail the search and the settings send to. */

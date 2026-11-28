@@ -8,6 +8,7 @@ import android.content.pm.LauncherApps.ShortcutQuery
 import android.content.pm.ShortcutInfo
 import android.graphics.drawable.Drawable
 import android.os.Process
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppShortcut
 
 /**
@@ -36,11 +37,12 @@ internal class DeviceShortcuts(private val context: Context) {
 
     private val densityDpi: Int get() = context.resources.displayMetrics.densityDpi
 
-    /** Opens the app on its shortcut, as it would open from its own icon. */
-    fun open(shortcut: AppShortcut) {
+    /** Opens the app on its shortcut, as from its own icon; [from] the touched row, it grows out of it. */
+    fun open(shortcut: AppShortcut, from: SourceBounds?) {
         val component = ComponentName.unflattenFromString(shortcut.appId) ?: return
         try {
-            launcher?.startShortcut(component.packageName, shortcut.id, null, null, Process.myUserHandle())
+            val reveal = from?.reveal(context)?.toBundle()
+            launcher?.startShortcut(component.packageName, shortcut.id, from?.asRect(), reveal, Process.myUserHandle())
         } catch (_: ActivityNotFoundException) {
             // The shortcut leads nowhere any more: the screen simply stays where it is.
         } catch (_: IllegalStateException) {
