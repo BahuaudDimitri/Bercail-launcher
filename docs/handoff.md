@@ -109,7 +109,7 @@ Révisée le 15 octobre 2026 avec la direction « Cadran ». Interface sombre un
 | Pastel 5 | `#F6C28B` | Julien, Salon, Home Assistant |
 | Éteint | `#5C5B70` | Anneau d'une commande éteinte, interrupteur à l'arrêt |
 
-**Typographie** : Outfit (Google Fonts), graisses 200 à 700. Titre du rendez-vous 34 sp graisse 200 ; titre d'Écoute 28 sp graisse 300 ; lignes de liste 17 sp ; texte courant 13,5 à 15 sp ; libellés 11 à 12,5 sp, sections des réglages en capitales espacées 11 sp ; jamais moins de 10,5 sp.
+**Typographie** : Outfit (Google Fonts), graisses 200 à 700. Titre du rendez-vous 34 sp graisse 200 ; titre d'Écoute 28 sp graisse 300 ; lignes de liste 17 sp ; texte courant 13,5 à 15 sp ; libellés 11 à 12,5 sp, sections des réglages en capitales espacées 11 sp ; jamais moins de 10,5 sp. Les heures, durées, temps d'Écoute, températures, pourcentages et compteurs s'écrivent en chiffres tabulaires d'Outfit (`tnum`, tous de la même largeur : les heures tombent en colonne, le temps écoulé ne bouge plus à chaque seconde) ; le texte courant garde ses chiffres normaux (28 novembre 2026, 6.8).
 
 **Formes** : anneaux des personnes et des commandes 52 dp, trait 1,5 dp ; anneaux des listes 36 dp ; icônes du dock 44 dp ; anneau de maintenant 16 dp ; boutons en pilule 36 dp ; barre « Chercher » 48 dp ; feuille rayon 32 en haut ; pochette d'Écoute en arche de 300 × 484 dp, arrondie en bas sur 150 dp (sur le Pixel 9 ; plus courte ou plus étroite sur un écran plus petit) ; cibles tactiles ≥ 40 dp.
 

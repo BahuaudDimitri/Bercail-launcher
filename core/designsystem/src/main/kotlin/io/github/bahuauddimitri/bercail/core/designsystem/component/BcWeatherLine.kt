@@ -32,7 +32,13 @@ fun BcWeatherLine(text: String, weather: BcWeather, modifier: Modifier = Modifie
             modifier = Modifier.size(GLYPH),
             colorFilter = ColorFilter.tint(BcTheme.moment.accent)
         )
-        BcText(text, style = BcTextStyle.Label, maxLines = 1, modifier = Modifier.alpha(TEXT_ALPHA))
+        BcText(
+            text,
+            style = BcTextStyle.Label,
+            maxLines = 1,
+            modifier = Modifier.alpha(TEXT_ALPHA),
+            figures = BcFigures.Tabular
+        )
     }
 }
 

@@ -8,6 +8,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isNotEmpty
+import assertk.assertions.isNull
 import assertk.assertions.prop
 import org.junit.Test
 
@@ -86,6 +87,16 @@ class BcTypeTest {
             prop("taille") { it.fontSize }.isEqualTo(12.sp)
             prop("graisse") { it.fontWeight }.isEqualTo(FontWeight.Normal)
         }
+    }
+
+    @Test
+    fun `les chiffres de même largeur sont ceux d'Outfit (tnum), le reste du style ne change pas`() {
+        assertThat(BcType.trackTime.withTabularFigures()).isEqualTo(BcType.trackTime.copy(fontFeatureSettings = "tnum"))
+    }
+
+    @Test
+    fun `les styles nommés gardent les chiffres normaux du texte courant`() {
+        BcType.all.values.forEach { style -> assertThat(style.fontFeatureSettings).isNull() }
     }
 
     @Test

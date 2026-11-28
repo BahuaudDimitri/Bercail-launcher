@@ -87,7 +87,13 @@ private fun DayRow(entry: BcDayEntry, accent: Color, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(ROW_GAP)
     ) {
         CompositionLocalProvider(LocalBcContentColor provides time) {
-            BcText(entry.time, Modifier.width(TIME_WIDTH), style = BcTextStyle.Caption, maxLines = 1)
+            BcText(
+                entry.time,
+                Modifier.width(TIME_WIDTH),
+                style = BcTextStyle.Caption,
+                maxLines = 1,
+                figures = BcFigures.Tabular
+            )
         }
         CompositionLocalProvider(LocalBcContentColor provides title) {
             BcText(entry.title, Modifier.weight(1f), style = BcTextStyle.ListTitle, maxLines = 1)

@@ -29,6 +29,7 @@ import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcPastel
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcShapes
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSizes
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcType
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.withTabularFigures
 import kotlin.math.roundToInt
 
 /** What opens a summary line: one dot per person who wrote, or an icon. */
@@ -100,7 +101,7 @@ private fun SummaryText(text: String, strong: String?) {
             }
             append(text)
         },
-        style = BcType.bodySmall.copy(color = BcColors.textMuted),
+        style = BcType.bodySmall.withTabularFigures().copy(color = BcColors.textMuted),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )
@@ -131,7 +132,7 @@ private fun Aside(text: String, modifier: Modifier) {
     BasicText(
         text = text,
         modifier = modifier,
-        style = BcType.bodySmall.copy(color = BcColors.textMuted),
+        style = BcType.bodySmall.withTabularFigures().copy(color = BcColors.textMuted),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
     )

@@ -211,6 +211,7 @@ private fun MarkLabel(mark: BcTimelineMark, named: Boolean, titled: Boolean, pas
             style = BcTextStyle.Micro,
             color = BcTextColor.Muted,
             maxLines = 1,
+            figures = BcFigures.Tabular,
             modifier = Modifier.alignByBaseline().graphicsLayer { alpha = TIME_ALPHA }
         )
     }
@@ -365,8 +366,20 @@ private fun BoxScope.EndOfLine(end: BcTimelineEnd, onOpen: () -> Unit, lean: Den
         horizontalAlignment = Alignment.End
     ) {
         if (end.set) {
-            BcText(end.time, style = BcTextStyle.BodySmall, color = BcTextColor.Primary, maxLines = 1)
-            BcText(end.caption, style = BcTextStyle.Micro, color = BcTextColor.Muted, maxLines = 1)
+            BcText(
+                end.time,
+                style = BcTextStyle.BodySmall,
+                color = BcTextColor.Primary,
+                maxLines = 1,
+                figures = BcFigures.Tabular
+            )
+            BcText(
+                end.caption,
+                style = BcTextStyle.Micro,
+                color = BcTextColor.Muted,
+                maxLines = 1,
+                figures = BcFigures.Tabular
+            )
         } else {
             BcText(end.caption, style = BcTextStyle.BodySmall, color = BcTextColor.Muted, maxLines = 1)
         }
@@ -412,7 +425,13 @@ private fun BoxScope.Bubble(text: String, swell: State<Float>, touch: TimelineTo
             .padding(horizontal = BUBBLE_SIDE, vertical = BUBBLE_EDGE)
             .testTag(TIMELINE_BUBBLE)
     ) {
-        BcText(text, style = BcTextStyle.LabelStrong, color = BcTextColor.OnLight, maxLines = 1)
+        BcText(
+            text,
+            style = BcTextStyle.LabelStrong,
+            color = BcTextColor.OnLight,
+            maxLines = 1,
+            figures = BcFigures.Tabular
+        )
     }
 }
 

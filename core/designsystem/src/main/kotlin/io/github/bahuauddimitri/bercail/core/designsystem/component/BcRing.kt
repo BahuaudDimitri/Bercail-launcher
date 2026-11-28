@@ -169,7 +169,8 @@ private fun RingColumn(label: String, modifier: Modifier, ring: @Composable () -
             modifier = Modifier.wrapContentWidth(unbounded = true),
             style = BcTextStyle.Micro,
             color = BcTextColor.Muted,
-            maxLines = 1
+            maxLines = 1,
+            figures = BcFigures.Tabular
         )
     }
 }
@@ -230,7 +231,7 @@ private fun UnreadBadge(count: Int, modifier: Modifier) {
         contentAlignment = Alignment.Center
     ) {
         val label = if (count > MAX_BADGE) "$MAX_BADGE+" else "$count"
-        BcText(label, style = BcTextStyle.Badge, color = BcTextColor.OnLight)
+        BcText(label, style = BcTextStyle.Badge, color = BcTextColor.OnLight, figures = BcFigures.Tabular)
     }
 }
 

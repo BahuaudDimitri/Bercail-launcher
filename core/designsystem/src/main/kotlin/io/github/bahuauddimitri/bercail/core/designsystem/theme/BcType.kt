@@ -119,3 +119,12 @@ object BcType {
         letterSpacing = letterSpacing
     )
 }
+
+/**
+ * The same style with Outfit's tabular figures (OpenType `tnum`): every digit takes the same width, so that times
+ * fall in a column and a time that changes every second does not jitter. Running text keeps its usual figures.
+ */
+internal fun TextStyle.withTabularFigures(): TextStyle = copy(fontFeatureSettings = TABULAR_FIGURES)
+
+/** The OpenType feature of tabular figures. */
+internal const val TABULAR_FIGURES = "tnum"

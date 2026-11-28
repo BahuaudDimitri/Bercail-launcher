@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFigures
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcRowSwipe
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcSwipeBlock
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcText
@@ -59,7 +60,13 @@ internal fun HomeHeader(
                     night = state.dayPart.isDark
                 )
             }
-            BcText(state.glance.countdown, style = BcTextStyle.LabelStrong, color = BcTextColor.Muted, maxLines = 1)
+            BcText(
+                state.glance.countdown,
+                style = BcTextStyle.LabelStrong,
+                color = BcTextColor.Muted,
+                maxLines = 1,
+                figures = BcFigures.Tabular
+            )
             BcText(state.glance.title, style = BcTextStyle.AgendaTitle, maxLines = 1)
             state.glance.after?.let { BcText(it, style = BcTextStyle.Label, color = BcTextColor.Muted, maxLines = 1) }
         }

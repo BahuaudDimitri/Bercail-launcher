@@ -50,6 +50,7 @@ import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDayMark
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDock
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDockApp
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDockMenu
+import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFigures
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcGridIcon
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcIcon
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcIconButton
@@ -353,7 +354,12 @@ private fun Conversation() {
 @Composable
 private fun Home() {
     BcSwipeBlock(swipe = BcRowSwipe("Ouvrir l'agenda") {}, onClick = {}) {
-        BcText("Dans 1 h 20 · 09:30", style = BcTextStyle.LabelStrong, color = BcTextColor.Muted)
+        BcText(
+            "Dans 1 h 20 · 09:30",
+            style = BcTextStyle.LabelStrong,
+            color = BcTextColor.Muted,
+            figures = BcFigures.Tabular
+        )
         BcText("Stand-up", style = BcTextStyle.AgendaTitle)
     }
     BcWeatherLine("11° · Ciel dégagé ce matin", BcWeather.Clear)

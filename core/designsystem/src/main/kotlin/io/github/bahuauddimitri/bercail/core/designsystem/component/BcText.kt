@@ -10,6 +10,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcColors
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcType
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.LocalBcContentColor
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.withTabularFigures
 
 /** The named text styles a screen can use. */
 enum class BcTextStyle(internal val style: TextStyle) {
@@ -48,8 +49,15 @@ enum class BcTextColor(internal val color: Color) {
 }
 
 /**
+ * How the digits of a text are drawn. [Proportional] in running text; [Tabular], every digit of the same width, for
+ * times, durations, temperatures, percentages and counts: they fall in a column and do not jitter as they change.
+ */
+enum class BcFigures { Proportional, Tabular }
+
+/**
  * Text in Outfit. Without [color], it takes the color of the surface it sits on
- * (light on glass, dark on a pastel tile). Long text ends with an ellipsis.
+ * (light on glass, dark on a pastel tile). Long text ends with an ellipsis. Times and numbers take
+ * [BcFigures.Tabular].
  */
 @Composable
 fun BcText(
@@ -58,13 +66,15 @@ fun BcText(
     style: BcTextStyle = BcTextStyle.Body,
     color: BcTextColor? = null,
     maxLines: Int = Int.MAX_VALUE,
-    textAlign: TextAlign? = null
+    textAlign: TextAlign? = null,
+    figures: BcFigures = BcFigures.Proportional
 ) {
     val resolved = color?.color ?: LocalBcContentColor.current
+    val shape = if (figures == BcFigures.Tabular) style.style.withTabularFigures() else style.style
     BasicText(
         text = text,
         modifier = modifier,
-        style = style.style.copy(color = resolved, textAlign = textAlign ?: TextAlign.Unspecified),
+        style = shape.copy(color = resolved, textAlign = textAlign ?: TextAlign.Unspecified),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis
     )

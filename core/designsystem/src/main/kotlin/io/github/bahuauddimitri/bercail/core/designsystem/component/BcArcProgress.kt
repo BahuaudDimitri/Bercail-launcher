@@ -126,14 +126,16 @@ private fun Times(elapsed: String, duration: String, live: Boolean, modifier: Mo
                 Modifier.alignByBaseline(),
                 style = BcTextStyle.TrackTime,
                 color = BcTextColor.Primary,
-                maxLines = 1
+                maxLines = 1,
+                figures = BcFigures.Tabular
             )
             BcText(
                 duration,
                 Modifier.alignByBaseline(),
                 style = BcTextStyle.ListSubtitle,
                 color = BcTextColor.Muted,
-                maxLines = 1
+                maxLines = 1,
+                figures = BcFigures.Tabular
             )
         }
     }

@@ -13,11 +13,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
+import assertk.assertions.isEqualTo
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
 import io.github.bahuauddimitri.bercail.core.domain.agenda.AgendaEvent
 import io.github.bahuauddimitri.bercail.core.testing.FakeWorld
@@ -146,5 +148,16 @@ class HomeHeaderUiTest {
 
         compose.onNode(headerSaying("Ouvrir l'agenda")).assertExists()
         compose.onNode(headerSaying("Voir la journée")).assertDoesNotExist()
+    }
+
+    @Test
+    fun `« Dans 1 h 20 · 09 h 30 » s'écrit en chiffres de même largeur, pour ne pas bouger à chaque minute`() {
+        show()
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Dans 1 h 20 · 09:30", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+
+        assertThat(layouts.single().layoutInput.style.fontFeatureSettings).isEqualTo("tnum")
     }
 }

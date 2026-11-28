@@ -134,7 +134,13 @@ private fun Leading(key: String, leading: BcLeading, accent: Boolean) {
         is BcLeading.Time -> CompositionLocalProvider(
             LocalBcContentColor provides if (accent) BcTheme.moment.accent else BcTextColor.Muted.color
         ) {
-            BcText(leading.text, modifier = Modifier.width(TIME_WIDTH), style = BcTextStyle.Caption, maxLines = 1)
+            BcText(
+                leading.text,
+                modifier = Modifier.width(TIME_WIDTH),
+                style = BcTextStyle.Caption,
+                maxLines = 1,
+                figures = BcFigures.Tabular
+            )
         }
     }
 }
