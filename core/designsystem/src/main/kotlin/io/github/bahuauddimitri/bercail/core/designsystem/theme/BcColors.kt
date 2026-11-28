@@ -17,8 +17,8 @@ object BcColors {
     val text = Color(0xFFECEBF4)
     val textMuted = Color(0xFFB2B0C4)
 
-    /** Paler than muted: the up chevron at the bottom of the Listen screen. */
-    val textFaint = text.copy(alpha = 0.45f)
+    /** Paler than muted, still readable on the night and on sheet glass: the chevron at the bottom of Écoute. */
+    val textFaint = text.copy(alpha = 0.55f)
 
     /**
      * Bluish black glass of the sheets: tinted at 62 % where nothing can be frosted behind it (the user's

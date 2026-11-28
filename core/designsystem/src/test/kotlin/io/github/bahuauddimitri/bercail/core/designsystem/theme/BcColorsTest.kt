@@ -1,6 +1,7 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import assertk.assertThat
 import assertk.assertions.isCloseTo
@@ -93,8 +94,18 @@ class BcColorsTest {
     }
 
     @Test
-    fun `le chevron du bas d'Écoute est du texte à 45 %, plus pâle que le texte discret`() {
-        assertThat(BcColors.textFaint).isEqualTo(BcColors.text.copy(alpha = 0.45f))
+    fun `le texte pâle est lisible sur le fond et sur le verre le plus transparent des feuilles`() {
+        val glass = BcColors.glassFrosted.compositeOver(BcColors.base)
+        listOf(BcColors.base, glass).forEach { background ->
+            val faint = BcColors.textFaint.compositeOver(background)
+
+            assertThat(contrastRatio(faint, background)).isGreaterThanOrEqualTo(WCAG_TEXT)
+        }
+    }
+
+    @Test
+    fun `le chevron du bas d'Écoute est du texte à 55 %, plus pâle que le texte discret`() {
+        assertThat(BcColors.textFaint).isEqualTo(BcColors.text.copy(alpha = 0.55f))
         assertThat(BcTextColor.Faint.color).isEqualTo(BcColors.textFaint)
     }
 
