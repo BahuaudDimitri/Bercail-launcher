@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -32,7 +34,7 @@ import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcType
 /**
  * Where an answer is written, at the bottom of a conversation: the field, a sunken pill like the "Chercher" bar that
  * stays a pill as it grows with the text up to four lines, and the round send button filled with the accent of the
- * moment, disabled while there is nothing to send.
+ * moment, disabled while there is nothing to send. Sending, the phone gives its « confirmed » vibration.
  */
 @Composable
 fun BcReplyField(
@@ -45,6 +47,7 @@ fun BcReplyField(
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Bottom,
@@ -83,7 +86,10 @@ fun BcReplyField(
         BcIconButton(
             BcIcons.Send,
             contentDescription = "Envoyer",
-            onClick = onSend,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                onSend()
+            },
             variant = BcIconButtonVariant.Accent,
             enabled = canSend,
             size = SEND_SIZE

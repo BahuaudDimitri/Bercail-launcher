@@ -23,8 +23,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +51,7 @@ import kotlin.math.sin
  *
  * With [onSeek], touching or dragging within the 40 dp band along the arc moves the position, by the angle of the
  * finger around the centre, held at the ends of the half circle; a gesture started elsewhere is left to the screen.
+ * The touch gives one tick, then the drag a fine tick at each twentieth of the track it crosses.
  * A screen reader reads and sets the position as on [BcProgress].
  *
  * A [live] stream keeps the half circle in grey, without ring nor seeking, and says « En direct » in the accent
@@ -72,6 +75,7 @@ fun BcArcProgress(
     val value = progress.coerceIn(0f, 1f)
     val seekable = onSeek != null && !live
     val seek by rememberUpdatedState(onSeek)
+    val haptics by rememberUpdatedState(LocalHapticFeedback.current)
     val moment = BcTheme.moment
     Box(
         modifier
@@ -79,7 +83,7 @@ fun BcArcProgress(
             .then(
                 if (seekable) {
                     Modifier.pointerInput(radius) {
-                        seekAlongArc(radius) { seek?.invoke(it) }
+                        seekAlongArc(radius, { haptics.performHapticFeedback(it) }) { seek?.invoke(it) }
                     }
                 } else {
                     Modifier
@@ -166,24 +170,39 @@ private fun DrawScope.drawHalfCircle(played: Float?, moment: BcMoment, arcRadius
 
 /**
  * Follows one finger put down within the band along the arc, and hands each of its positions to [onSeek], as a
- * fraction of the half circle. A finger put down elsewhere is left untouched, for the screen.
+ * fraction of the half circle. A finger put down elsewhere is left untouched, for the screen. The finger put down
+ * makes the phone [feel] a tick; then each twentieth of the track it crosses, a fine tick: twenty at most over the
+ * whole arc.
  */
-private suspend fun PointerInputScope.seekAlongArc(radius: Dp, onSeek: (Float) -> Unit) = awaitEachGesture {
+private suspend fun PointerInputScope.seekAlongArc(
+    radius: Dp,
+    feel: (HapticFeedbackType) -> Unit,
+    onSeek: (Float) -> Unit
+) = awaitEachGesture {
     val down = awaitFirstDown()
     val centre = Offset(size.width / 2f, BcArcProgressCurveCentre.toPx())
     if (inArcBand(down.position - centre, radius.toPx(), BAND.toPx() / 2)) {
         down.consume()
-        onSeek(arcFraction(down.position - centre))
+        val first = arcFraction(down.position - centre)
+        feel(HapticFeedbackType.SegmentTick)
+        onSeek(first)
+        var step = arcStep(first)
         var change = down
         while (change.pressed) {
             change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
             if (change.pressed) {
                 change.consume()
-                onSeek(arcFraction(change.position - centre))
+                val fraction = arcFraction(change.position - centre)
+                if (arcStep(fraction) != step) feel(HapticFeedbackType.SegmentFrequentTick)
+                step = arcStep(fraction)
+                onSeek(fraction)
             }
         }
     }
 }
+
+/** Which twentieth of the track [fraction] lies in: 0 to 19, and 20 at the very end. */
+private fun arcStep(fraction: Float): Int = (fraction * ARC_STEPS).toInt()
 
 /**
  * The fraction of the half circle the point [from] the centre stands at, by its angle alone: 0 at the left end, ½ at
@@ -210,6 +229,9 @@ internal fun inArcBand(from: Offset, radius: Float, halfBand: Float): Boolean =
 
 private const val LIVE = "En direct"
 private const val HALF_TURN = 180f
+
+/** The finger moving along the arc ticks at each twentieth of the track. */
+private const val ARC_STEPS = 20
 private val BAND = 40.dp
 private val REST_STROKE = 1.5.dp
 private val PLAYED_STROKE = 3.dp

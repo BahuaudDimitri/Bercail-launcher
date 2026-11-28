@@ -27,8 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -118,7 +121,8 @@ fun BcSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, m
 
 /**
  * An on/off switch drawn as a line: a 40 × 22 dp outline and its knob, grey when off, in the accent of the moment
- * when on. Its touch area is at least 48 × 40 dp.
+ * when on. Its touch area is at least 48 × 40 dp. Switched by the finger, the phone vibrates « on » or « off »;
+ * switched from elsewhere, it does not.
  */
 @Composable
 fun BcSwitch(
@@ -128,6 +132,7 @@ fun BcSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val haptics = LocalHapticFeedback.current
     val knobOffset by animateDpAsState(
         targetValue = if (checked) KNOB_TRAVEL else 0.dp,
         animationSpec = tween(BcTheme.motion.fadeMillis, easing = BcTheme.motion.easing),
@@ -137,7 +142,10 @@ fun BcSwitch(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = SWITCH_TOUCH_WIDTH, minHeight = BcSizes.minTouch)
-            .toggleable(checked, null, indication = null, enabled, Role.Switch, onCheckedChange)
+            .toggleable(checked, null, indication = null, enabled, Role.Switch) {
+                haptics.performToggle(it)
+                onCheckedChange(it)
+            }
             .semantics { if (contentDescription != null) this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center
     ) {
@@ -158,6 +166,10 @@ fun BcSwitch(
         }
     }
 }
+
+/** The phone's « on » vibration when [on], its « off » one otherwise: for a switch turned by the finger. */
+internal fun HapticFeedback.performToggle(on: Boolean) =
+    performHapticFeedback(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
 
 /** Tags the drawn outline of a switch, after its description: for the tests. */
 internal const val SWITCH_TRACK_TAG = "switch-"

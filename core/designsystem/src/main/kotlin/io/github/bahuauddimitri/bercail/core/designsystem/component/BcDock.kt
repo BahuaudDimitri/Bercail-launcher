@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -64,7 +67,8 @@ data class BcDockMenu(val app: String, val shortcuts: List<BcShortcut>, val onDi
  * The dock of the band: five places of 44 dp across the width, each app as its icon in one colour, white, without a
  * ring nor label: its drawing comes out at about 28 dp. The apps fill the places from the left; the others stay empty,
  * so that an app never moves when another one goes. Five at most. While [menu] is given, the shortcuts of its app
- * stand above its icon.
+ * stand above its icon; the phone vibrates as a long press as they open, and a long press that opens nothing does
+ * not vibrate.
  */
 @Composable
 fun BcDock(apps: List<BcDockApp>, modifier: Modifier = Modifier, menu: BcDockMenu? = null) {
@@ -84,7 +88,8 @@ private fun DockIcon(app: BcDockApp, menu: BcDockMenu?) {
         Modifier
             .size(BcSizes.dock)
             .clip(BcShapes.pill)
-            .combinedClickable(onLongClick = longClick, onClick = app.onClick)
+            // The phone vibrates once the menu opens, not at the press: without a menu, nothing vibrates.
+            .combinedClickable(hapticFeedbackEnabled = false, onLongClick = longClick, onClick = app.onClick)
             .clearAndSetSemantics {
                 contentDescription = app.name
                 role = Role.Button
@@ -123,9 +128,14 @@ internal const val DOCK_GLYPH_TAG = "dock-glyph-"
 /** The frame the glyph of an app is drawn in: its drawing, half of it, comes out at about 28 dp. */
 private val GLYPH_FRAME = 56.dp
 
-/** The menu above the icon it belongs to, inside the screen; back or a touch beside it closes it. */
+/**
+ * The menu above the icon it belongs to, inside the screen; back or a touch beside it closes it. The phone gives
+ * its long-press vibration as it opens.
+ */
 @Composable
 private fun ShortcutPopup(menu: BcDockMenu) {
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(Unit) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     val density = LocalDensity.current
     val above = with(density) { AboveAnchor(gap = BcSpacing.s.roundToPx(), margin = BcSpacing.l.roundToPx()) }
     Popup(

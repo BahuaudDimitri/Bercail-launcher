@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -108,6 +109,7 @@ fun BcRing(
 /**
  * A ring of the open sheet that switches a home control: in its pastel when on, grey when off. On, its label says
  * the name and the state ("Salon · 60 %"); off, the name alone. A screen reader hears a switch with its state.
+ * Switched by the finger, the phone vibrates « on » or « off »; switched from elsewhere, it does not.
  */
 @Composable
 fun BcRing(
@@ -119,10 +121,18 @@ fun BcRing(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
     RingColumn(
         label = if (on) "$name · $state" else name,
         modifier = modifier
-            .toggleable(value = on, role = Role.Switch, onValueChange = { onToggle() })
+            .toggleable(
+                value = on,
+                role = Role.Switch,
+                onValueChange = {
+                    haptics.performToggle(it)
+                    onToggle()
+                }
+            )
             .semantics {
                 contentDescription = name
                 stateDescription = state
