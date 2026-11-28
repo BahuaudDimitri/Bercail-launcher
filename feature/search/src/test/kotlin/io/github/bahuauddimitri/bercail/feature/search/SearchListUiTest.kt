@@ -34,8 +34,10 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isLessThan
+import assertk.assertions.isNotNull
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcColors
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.search.MessageLine
 import io.github.bahuauddimitri.bercail.core.domain.search.SearchResults
 import io.github.bahuauddimitri.bercail.core.domain.update.UpdateStatus
@@ -44,6 +46,7 @@ import io.github.bahuauddimitri.bercail.core.testing.FakeWorld
 import io.github.bahuauddimitri.bercail.core.testing.Moment
 import io.github.bahuauddimitri.bercail.core.testing.Samples
 import java.time.Duration
+import kotlin.math.roundToInt
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -170,6 +173,29 @@ class SearchListUiTest {
 
         assertThat(world.apps.opened).containsExactly("banque")
         assertThat(search.state.value.open).isFalse()
+    }
+
+    @Test
+    fun `une app touchée dans la liste s'ouvre depuis sa ligne`() {
+        show()
+        val line = compose.onNodeWithText("Banque").fetchSemanticsNode()
+        val left = line.positionOnScreen.x.roundToInt()
+        val top = line.positionOnScreen.y.roundToInt()
+
+        compose.onNodeWithText("Banque").performClick()
+
+        assertThat(world.apps.openedFrom)
+            .containsExactly(SourceBounds(left, top, left + line.size.width, top + line.size.height))
+    }
+
+    @Test
+    fun `une app trouvée et touchée s'ouvre aussi depuis sa ligne`() {
+        show(typed = "s")
+
+        compose.onNodeWithText("Strava").performClick()
+
+        assertThat(world.apps.opened).containsExactly("strava")
+        assertThat(world.apps.openedFrom.single()).isNotNull()
     }
 
     @Test

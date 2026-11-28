@@ -2,6 +2,7 @@ package io.github.bahuauddimitri.bercail.feature.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.agenda.AgendaSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppsSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.Phone
@@ -52,7 +53,9 @@ data class SearchUiState(
 interface SearchActions {
     fun onOpenChange(open: Boolean)
     fun onQueryChange(query: String)
-    fun onOpenApp(appId: String)
+
+    /** Opens an app, growing out of [from], the place of its touched line, if given; the search closes. */
+    fun onOpenApp(appId: String, from: SourceBounds? = null)
 
     /** The keyboard's search key: opens the first app found, if any. */
     fun onSubmit()
@@ -149,11 +152,12 @@ class SearchViewModel(
         if (open.value) this.query.value = query
     }
 
-    override fun onOpenApp(appId: String) {
-        apps.open(appId)
+    override fun onOpenApp(appId: String, from: SourceBounds?) {
+        apps.open(appId, from)
         onOpenChange(false)
     }
 
+    // Nothing was touched: the app opens as Android opens it.
     override fun onSubmit() {
         state.value.results?.apps?.firstOrNull()?.let { onOpenApp(it.id) }
     }

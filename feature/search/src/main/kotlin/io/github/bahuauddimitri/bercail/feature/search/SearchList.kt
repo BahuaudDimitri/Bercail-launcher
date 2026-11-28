@@ -30,8 +30,11 @@ import io.github.bahuauddimitri.bercail.core.designsystem.component.BcSectionLab
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcText
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextColor
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextStyle
+import io.github.bahuauddimitri.bercail.core.designsystem.component.opensFrom
+import io.github.bahuauddimitri.bercail.core.designsystem.component.rememberBcOrigin
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcPastel
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSpacing
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.apps.App
 import io.github.bahuauddimitri.bercail.core.domain.home.HomeControl
 import io.github.bahuauddimitri.bercail.core.domain.search.AppDirectory
@@ -239,14 +242,17 @@ private fun SettingsRow(note: String?, onOpen: () -> Unit) {
 private fun AppRow(
     app: App,
     icons: AppIcons,
-    onOpen: (String) -> Unit,
+    onOpen: (String, SourceBounds?) -> Unit,
     found: IntRange? = null,
     first: Boolean = false
 ) {
     val icon by produceState(initialValue = icons.known(app.id), app.id) { value = icons.of(app.id) }
+    // The app grows out of its line.
+    val origin = rememberBcOrigin()
     BcListRow(
         title = app.name,
-        onClick = { onOpen(app.id) },
+        onClick = { onOpen(app.id, origin.bounds()?.let { SourceBounds(it.left, it.top, it.right, it.bottom) }) },
+        modifier = Modifier.opensFrom(origin),
         leading = icon?.let { BcLeading.Picture(it) } ?: BcLeading.Initials(app.name.take(1).uppercase()),
         found = found,
         trailing = if (first) EnterHint else null

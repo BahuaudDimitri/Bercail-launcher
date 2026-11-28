@@ -8,6 +8,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.apps.App
 import io.github.bahuauddimitri.bercail.core.testing.FakeWorld
 import io.github.bahuauddimitri.bercail.core.testing.Moment
@@ -194,6 +195,29 @@ class SearchViewModelTest {
 
         assertThat(world.apps.opened).containsExactly("photos")
         assertThat(state.open).isFalse()
+    }
+
+    @Test
+    fun `Entrée ouvre la première app trouvée sans dire d'où, rien n'ayant été touché`() = runTest(dispatcher) {
+        show()
+        search.onOpenChange(true)
+        search.onQueryChange("pho")
+
+        search.onSubmit()
+
+        assertThat(world.apps.openedFrom).containsExactly(null)
+    }
+
+    @Test
+    fun `une app ouverte depuis sa ligne s'ouvre depuis elle`() = runTest(dispatcher) {
+        show()
+        search.onOpenChange(true)
+
+        search.onOpenApp("spotify", from = SourceBounds(left = 0, top = 1413, right = 962, bottom = 1544))
+
+        assertThat(
+            world.apps.openedFrom
+        ).containsExactly(SourceBounds(left = 0, top = 1413, right = 962, bottom = 1544))
     }
 
     @Test
