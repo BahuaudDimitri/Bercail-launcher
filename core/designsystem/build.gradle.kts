@@ -13,4 +13,6 @@ dependencies {
     api(libs.androidx.compose.foundation)
     // Sheets close with the system back gesture.
     implementation(libs.androidx.activity.compose)
+    // The dock's menu, in a window of its own, hands the back gesture to the screen's handlers.
+    implementation(libs.androidx.navigationevent.compose)
 }

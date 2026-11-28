@@ -1,6 +1,5 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.component
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
@@ -49,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.rememberPowerSaveMode
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcColors
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMotion
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcShapes
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSpacing
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
@@ -58,7 +58,8 @@ import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
  * the screen at most, and more while the keyboard is out, which hides the bottom of it.
  * No veil darkens the screen behind it. Pulling it down (from where [grip] allows), touching the screen above it or
  * the system back gesture closes it: pulled, the glass follows the finger, and closes once let go past a third of
- * its height or flicked down; let go before, it goes back up.
+ * its height or flicked down; let go before, it goes back up. While the back gesture runs, it shrinks a little from
+ * its bottom edge; taken back, it comes back to its size.
  */
 @Composable
 fun BcSheet(
@@ -71,7 +72,6 @@ fun BcSheet(
 ) {
     val motion = BcTheme.motion
     val dismiss by rememberUpdatedState(onDismiss)
-    BackHandler(enabled = visible) { dismiss() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // The keyboard takes the bottom of the screen: the sheet may then rise higher, to keep room for its content.
         val keyboardOut = WindowInsets.ime.getBottom(LocalDensity.current) > 0
@@ -100,7 +100,7 @@ fun BcSheet(
             enter = slideInVertically(motion.sheet.spec(IntOffset.VisibilityThreshold)) { it },
             exit = slideOutVertically(motion.sheet.spec(IntOffset.VisibilityThreshold)) { it }
         ) {
-            SheetSurface({ dismiss() }, modifier.heightIn(max = maxSheet), frost, grip, content)
+            SheetSurface(visible, { dismiss() }, modifier.heightIn(max = maxSheet), frost, grip, content)
         }
     }
 }
@@ -112,12 +112,15 @@ fun BcSheet(
  */
 @Composable
 internal fun SheetSurface(
+    open: Boolean,
     onClose: () -> Unit,
     modifier: Modifier,
     frost: BcFrost?,
     grip: BcSheetGrip,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    // While the back gesture runs, the sheet shrinks from its bottom; let go, it goes away shrunk, as it was.
+    val back = rememberBackPreview(open, BcMotion::sheet, keepsAfterBack = true, onBack = onClose)
     val glass = rememberGlass(frost)
     val pull = rememberSheetPull()
     ClosesWhenGone(pull, onClose)
@@ -127,9 +130,11 @@ internal fun SheetSurface(
         modifier = Modifier
             .pullsDown(pull, anywhere)
             .followsPull(pull)
+            .shrinksLikeSheet(back)
             .then(modifier)
             .fillMaxWidth()
             .glass(glass)
+            .keepsShapeInSheet(back)
             .then(if (anywhere) Modifier.pullsWithLists(pull) else Modifier)
             .padding(start = BcSpacing.l, end = BcSpacing.l, bottom = bottomPadding()),
         verticalArrangement = Arrangement.spacedBy(SHEET_GAP),

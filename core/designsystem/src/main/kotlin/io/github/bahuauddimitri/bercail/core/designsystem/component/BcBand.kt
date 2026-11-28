@@ -1,6 +1,5 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.component
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.VisibilityThreshold
@@ -33,6 +32,7 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcColors
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMotion
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcShapes
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSpacing
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
@@ -45,7 +45,8 @@ import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
  * screen: no corner, no edge, darker (80 %), frosted over a still [frost]; its content fills it. With
  * [onCloseSearch], the finger pulls it down like a sheet (a list inside scrolling first): let go past a third of
  * the screen, or flicked down, it goes off the bottom, the keyboard goes away, [onCloseSearch] is called, and the
- * folded band comes back up in its place; let go before, it goes back up.
+ * folded band comes back up in its place; let go before, it goes back up. The system back gesture closes it too:
+ * while it runs, the search shrinks to 90 %, its corners rounded, as a full screen does.
  */
 @Composable
 fun BcBand(
@@ -69,6 +70,8 @@ fun BcBand(
     val opens = onOpen != null && !searching
     val pull = rememberSearchPull(onCloseSearch)
     val pulls = searching && onCloseSearch != null
+    // While the back gesture runs, the search shrinks as a full screen does; let go, it closes as when pulled down.
+    val back = rememberBackPreview(pulls, BcMotion::drawer) { onCloseSearch?.invoke() }
     // Pulled off the bottom and closed, the band comes back up already folded, without glass.
     val away by remember(pull) { derivedStateOf { pull.isAway } }
     val comingBack = away && !searching
@@ -77,6 +80,7 @@ fun BcBand(
         modifier = Modifier
             .then(if (pulls) Modifier.pullsDown(pull, anywhere = true) else Modifier)
             .followsPull(pull)
+            .shrinksLikeScreen(back)
             .then(modifier)
             .fillMaxWidth()
             .glass(glass) { if (comingBack) 0f else shown }
@@ -131,7 +135,8 @@ private fun Modifier.opensOnSlideUp(open: () -> Unit): Modifier = this
  * The sheet that rises over the band and covers it: the same glass as every sheet, with its handle. It takes
  * 62 % of the screen at most. Its handle, pulling it down (it follows the finger, and closes once let go past a
  * third of its height or flicked down) or the system back gesture closes it; touching beside it
- * does not. It grows from the bottom, so that what stands above it makes room as it rises.
+ * does not. It grows from the bottom, so that what stands above it makes room as it rises. While the back gesture
+ * runs, it shrinks a little from its bottom edge, as [BcSheet] does.
  */
 @Composable
 fun BcBandSheet(
@@ -143,7 +148,6 @@ fun BcBandSheet(
 ) {
     val motion = BcTheme.motion
     val close by rememberUpdatedState(onClose)
-    BackHandler(enabled = visible) { close() }
     BoxWithConstraints(modifier) {
         val room = maxHeight * SHEET_MAX_FRACTION
         AnimatedVisibility(
@@ -151,7 +155,7 @@ fun BcBandSheet(
             enter = expandVertically(motion.sheet.spec(IntSize.VisibilityThreshold), expandFrom = Alignment.Top),
             exit = shrinkVertically(motion.sheet.spec(IntSize.VisibilityThreshold), shrinkTowards = Alignment.Top)
         ) {
-            SheetSurface({ close() }, Modifier.heightIn(max = room), frost, BcSheetGrip.Anywhere, content)
+            SheetSurface(visible, { close() }, Modifier.heightIn(max = room), frost, BcSheetGrip.Anywhere, content)
         }
     }
 }

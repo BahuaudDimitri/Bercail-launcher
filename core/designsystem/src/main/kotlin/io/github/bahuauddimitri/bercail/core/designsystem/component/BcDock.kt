@@ -1,6 +1,5 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.component
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import io.github.bahuauddimitri.bercail.core.designsystem.motion.BackInOwnWindow
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcColors
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMotion
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcShapes
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSizes
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSpacing
@@ -130,7 +132,7 @@ private val GLYPH_FRAME = 56.dp
 
 /**
  * The menu above the icon it belongs to, inside the screen; back or a touch beside it closes it. The phone gives
- * its long-press vibration as it opens.
+ * its long-press vibration as it opens. While the back gesture runs, it fades and shrinks a little towards its icon.
  */
 @Composable
 private fun ShortcutPopup(menu: BcDockMenu) {
@@ -138,13 +140,17 @@ private fun ShortcutPopup(menu: BcDockMenu) {
     LaunchedEffect(Unit) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     val density = LocalDensity.current
     val above = with(density) { AboveAnchor(gap = BcSpacing.s.roundToPx(), margin = BcSpacing.l.roundToPx()) }
+    // The menu has a window of its own: the screen's back gesture is handed to it there.
+    val screen = LocalNavigationEventDispatcherOwner.current
     Popup(
         popupPositionProvider = above,
         onDismissRequest = menu.onDismiss,
         properties = PopupProperties(focusable = true)
     ) {
-        BackHandler { menu.onDismiss() }
-        BcShortcutMenu(menu.shortcuts)
+        BackInOwnWindow(screen) {
+            val back = rememberBackPreview(enabled = true, spring = BcMotion::nudge, onBack = menu.onDismiss)
+            BcShortcutMenu(menu.shortcuts, Modifier.fadesLikeMenu(back))
+        }
     }
 }
 

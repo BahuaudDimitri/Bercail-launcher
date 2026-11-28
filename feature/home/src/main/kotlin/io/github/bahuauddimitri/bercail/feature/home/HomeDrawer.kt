@@ -1,6 +1,5 @@
 package io.github.bahuauddimitri.bercail.feature.home
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -103,12 +102,11 @@ internal fun HomeDrawer(
     }
 }
 
-/** The system back gesture closes the search; a closed search gives the keyboard back. */
+/** A closed search gives the keyboard back (the band closes it with the system back gesture). */
 @Composable
 private fun ClosesSearch(search: HomeSearch?) {
     val focus = LocalFocusManager.current
     val open = search?.open == true
-    BackHandler(enabled = open) { search?.onOpenChange?.invoke(false) }
     LaunchedEffect(open) { if (!open) focus.clearFocus() }
 }
 

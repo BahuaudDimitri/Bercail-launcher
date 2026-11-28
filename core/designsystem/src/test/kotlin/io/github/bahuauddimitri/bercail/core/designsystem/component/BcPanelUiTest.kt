@@ -180,6 +180,8 @@ class BcPanelUiTest {
 
         compose.onNodeWithContentDescription("Retour à la recherche").performClick()
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        // The back gesture is followed as it runs: once let go, the panel closes at the next frame.
+        compose.waitForIdle()
 
         assertThat(closed).isEqualTo(2)
     }

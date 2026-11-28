@@ -1,6 +1,5 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.component
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -32,6 +31,7 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcColors
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMotion
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSizes
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSpacing
 import java.util.Locale
@@ -52,7 +52,8 @@ fun BcPanelHeader(title: String, onBack: () -> Unit, backDescription: String, mo
 /**
  * A full-screen panel over everything (the settings): header with a back arrow, then a scrolling column. It is
  * opaque, so that nothing shows through, and it takes the keyboard down when it opens.
- * The system back gesture closes it; touches do not reach what is underneath.
+ * The system back gesture closes it: while it runs, the panel shrinks to 90 %, its corners rounded. Touches do not
+ * reach what is underneath.
  * With [scrolls] false, its column does not scroll but takes the height left: for a list that scrolls by itself
  * (`BcIconGrid`).
  */
@@ -65,7 +66,8 @@ fun BcPanel(
     scrolls: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    BackHandler(onBack = onBack)
+    // While the back gesture runs, the panel shrinks as a full screen does; let go, it closes.
+    val back = rememberBackPreview(enabled = true, spring = BcMotion::screen, onBack = onBack)
     // The panel covers everything: a field left focused underneath gives the keyboard back.
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = LocalFocusManager.current
@@ -74,7 +76,9 @@ fun BcPanel(
         keyboard?.hide()
     }
     Column(
-        modifier
+        Modifier
+            .shrinksLikeScreen(back)
+            .then(modifier)
             .fillMaxSize()
             .background(BcColors.base)
             .pointerInput(Unit) { detectTapGestures {} }
