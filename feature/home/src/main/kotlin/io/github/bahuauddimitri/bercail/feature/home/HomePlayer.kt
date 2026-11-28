@@ -1,6 +1,5 @@
 package io.github.bahuauddimitri.bercail.feature.home
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -45,6 +44,7 @@ import io.github.bahuauddimitri.bercail.core.designsystem.component.BcIcons
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcText
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextColor
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextStyle
+import io.github.bahuauddimitri.bercail.core.designsystem.motion.BackGestureAlong
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.BcHeldTransition
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAction
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaContent
@@ -65,7 +65,7 @@ internal const val PLAYER_TAG = "home-player"
  * the chevron that says sliding up goes back to the home. Nothing moves when the title takes one line or two.
  * Along [transition], the arch and its half circle come down from the top edge, as if lowered, and the rest appears
  * as they arrive. Sliding up rolls the arch back up under the finger: past half way, or with a flick, the home comes
- * back. The system back gesture goes back to the home too.
+ * back. The system back gesture goes back to the home too: while it runs, the arch starts rising, part of the way.
  * A content without cover takes the colors Brume has at that moment ([fallback]).
  * On a screen smaller than the Pixel 9's, the arch gets shorter or narrower and the gaps tighten ([listenLayout]):
  * every control stays whole on the screen, above the navigation bar.
@@ -103,7 +103,8 @@ private fun PlayerContent(
     val content = loaded.content
     // Sliding up, the system back gesture and a screen reader's action all go back to the home.
     val leave by rememberUpdatedState { actions.onPageWanted(HomePage.Home) }
-    BackHandler { leave() }
+    // While the back gesture runs, the arch starts rising and the line starts coming back, part of the way.
+    BackGestureAlong(transition) { leave() }
     val below = Modifier.fillMaxWidth().padding(horizontal = TEXT_SIDE)
     val arrival = { transition.progress }
     val appearing = Modifier.appears(arrival)

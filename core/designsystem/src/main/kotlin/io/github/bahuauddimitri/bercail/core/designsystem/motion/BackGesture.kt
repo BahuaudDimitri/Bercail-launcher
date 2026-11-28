@@ -57,6 +57,25 @@ internal fun BackGesture(
 }
 
 /**
+ * The system back gesture goes back along [transition], from its second screen to its first: while it runs, the
+ * transition goes part of the way, up to 35 % of it at the end of the gesture, at most 20 times per second like the
+ * rest of it; let go, it plays the rest of the way on its spring and [onBack] is called; taken back, it settles back
+ * on the second screen. Without animations, it only plays once let go.
+ */
+@Composable
+fun BackGestureAlong(transition: BcHeldTransition, onBack: () -> Unit) {
+    BackGesture(
+        enabled = true,
+        onProgress = { progress, _ -> transition.holdAt(1f - BACK_REACH * progress) },
+        onCancel = { transition.playTo(1f) },
+        onBack = {
+            transition.playTo(0f)
+            onBack()
+        }
+    )
+}
+
+/**
  * [content] shown in a window of its own (a popup, focused) takes the back gesture there and hands it, as it runs,
  * to the handlers of the [screen] it opened from ([BackGesture] inside it included); on its own, the window would only
  * close at the end of the gesture, without showing anything. [screen] is read outside the window.
@@ -80,3 +99,5 @@ internal fun BackInOwnWindow(screen: NavigationEventDispatcherOwner?, content: @
 /** Material's easing of the back gesture's progress. */
 private val BACK_EASING = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 
+/** How much of the way back the gesture shows, at its end. */
+private const val BACK_REACH = 0.35f

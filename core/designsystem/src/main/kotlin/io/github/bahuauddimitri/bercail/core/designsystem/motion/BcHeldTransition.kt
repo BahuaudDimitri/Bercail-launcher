@@ -50,9 +50,12 @@ class BcHeldTransition internal constructor(
     val isMoving: Boolean get() = unsettled
 
     /** The finger moved it by [delta], a share of the whole way: positive towards the second screen. */
-    fun drag(delta: Float) {
+    fun drag(delta: Float) = holdAt((finger ?: shown.floatValue) + delta)
+
+    /** Held at [position], a share of the whole way, as a finger would: the back gesture's preview. */
+    internal fun holdAt(position: Float) {
         settle = null
-        finger = ((finger ?: shown.floatValue) + delta).coerceIn(0f, 1f)
+        finger = position.coerceIn(0f, 1f)
         unsettled = true
         drawFrames()
     }
