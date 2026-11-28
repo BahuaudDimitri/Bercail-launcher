@@ -15,23 +15,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isBetween
 import assertk.assertions.isCloseTo
+import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThanOrEqualTo
 import io.github.bahuauddimitri.bercail.core.designsystem.PIXEL_9
+import io.github.bahuauddimitri.bercail.core.designsystem.RecordingHaptics
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.MAX_ANIMATION_FPS
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
 import org.junit.Rule
@@ -52,16 +58,19 @@ class BcSheetPullUiTest {
 
     private var visible by mutableStateOf(true)
     private lateinit var scroll: ScrollState
+    private val haptics = RecordingHaptics()
 
     /** A sheet 400 dp high: its handle, then [body]. */
     private fun show(grip: BcSheetGrip = BcSheetGrip.Anywhere, body: @Composable () -> Unit) = compose.setContent {
-        BcTheme {
-            BcSheet(
-                visible = visible,
-                onDismiss = { visible = false },
-                modifier = Modifier.height(SHEET_HEIGHT.dp).testTag(SHEET),
-                grip = grip
-            ) { body() }
+        haptics.Provide {
+            BcTheme {
+                BcSheet(
+                    visible = visible,
+                    onDismiss = { visible = false },
+                    modifier = Modifier.height(SHEET_HEIGHT.dp).testTag(SHEET),
+                    grip = grip
+                ) { body() }
+            }
         }
     }
 
@@ -259,6 +268,53 @@ class BcSheetPullUiTest {
 
         seen.forEach { assertThat(it).isEqualTo(settled) }
         assertThat(visible).isEqualTo(true)
+    }
+
+    @Test
+    fun `en tirant la feuille au-delà du tiers, le téléphone vibre une fois`() {
+        showPlain()
+
+        holdDown(distance = SHEET_HEIGHT * 0.4f)
+        lift()
+        compose.waitForIdle()
+
+        assertThat(haptics.felt).containsExactly(HapticFeedbackType.GestureThresholdActivate)
+        assertThat(visible).isEqualTo(false)
+    }
+
+    @Test
+    fun `ramenée en deçà du tiers sous le doigt, la feuille vibre une seconde fois`() {
+        showPlain()
+
+        holdDown(distance = SHEET_HEIGHT * 0.4f)
+        stepDown { -(SHEET_HEIGHT * 0.2f).dp.toPx() }
+
+        assertThat(haptics.felt).containsExactly(
+            HapticFeedbackType.GestureThresholdActivate,
+            HapticFeedbackType.GestureThresholdActivate
+        )
+    }
+
+    @Test
+    fun `tirée sans atteindre le tiers, la feuille ne vibre pas`() {
+        showPlain()
+
+        holdDown(distance = SHEET_HEIGHT * 0.25f)
+        lift()
+        compose.waitForIdle()
+
+        assertThat(haptics.felt).isEmpty()
+    }
+
+    @Test
+    fun `fermée d'un toucher sur sa poignée, la feuille ne vibre pas`() {
+        showPlain()
+
+        compose.onNodeWithContentDescription("Fermer la feuille").performClick()
+        compose.waitForIdle()
+
+        assertThat(visible).isEqualTo(false)
+        assertThat(haptics.felt).isEmpty()
     }
 
     private companion object {

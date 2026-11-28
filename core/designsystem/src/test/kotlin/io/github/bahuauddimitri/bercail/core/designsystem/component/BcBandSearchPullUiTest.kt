@@ -17,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -29,11 +31,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
+import assertk.assertions.containsExactly
 import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
 import io.github.bahuauddimitri.bercail.core.designsystem.PIXEL_9
+import io.github.bahuauddimitri.bercail.core.designsystem.RecordingHaptics
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +57,7 @@ class BcBandSearchPullUiTest {
 
     private var searching by mutableStateOf(true)
     private var keyboardHidden = 0
+    private val haptics = RecordingHaptics()
     private lateinit var scroll: ScrollState
 
     private val keyboard = object : SoftwareKeyboardController {
@@ -66,7 +71,10 @@ class BcBandSearchPullUiTest {
     /** The band at the bottom of the screen, searching, around a list scrolled [start] pixels down. */
     private fun show(start: Int = 0) = compose.setContent {
         BcTheme {
-            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+            CompositionLocalProvider(
+                LocalSoftwareKeyboardController provides keyboard,
+                LocalHapticFeedback provides haptics
+            ) {
                 Box(Modifier.fillMaxSize()) {
                     BcBand(
                         onOpen = {},
@@ -146,6 +154,17 @@ class BcBandSearchPullUiTest {
 
         assertThat(searching).isEqualTo(false)
         assertThat(keyboardHidden).isGreaterThan(0)
+    }
+
+    @Test
+    fun `la recherche tirée au-delà du tiers de l'écran vibre une fois, et rien de plus en se fermant`() {
+        show()
+
+        holdDown(distance = screen() * 0.4f)
+        lift()
+
+        assertThat(searching).isEqualTo(false)
+        assertThat(haptics.felt).containsExactly(HapticFeedbackType.GestureThresholdActivate)
     }
 
     @Test

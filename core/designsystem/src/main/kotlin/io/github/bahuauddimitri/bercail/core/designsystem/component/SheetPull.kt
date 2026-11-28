@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -15,6 +16,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -24,6 +27,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.BcHeldTransition
@@ -56,6 +60,9 @@ internal class SheetPull(private val transition: BcHeldTransition) {
     /** True when the finger now down came down on a part that may pull the sheet (its handle, its header). */
     var gripped = false
 
+    /** What vibrates when the finger takes the sheet past the point where letting go closes it, or back. */
+    var haptics: HapticFeedback? = null
+
     /** How far down the finger holds it, in pixels, while it does. */
     private var held: Float? = null
 
@@ -76,6 +83,11 @@ internal class SheetPull(private val transition: BcHeldTransition) {
         if (height == 0 || (held == null && to == from)) return 0f
         held = to
         transition.drag((to - from) / height)
+        // One tick each time the finger crosses the point past which letting go closes the sheet, either way.
+        val closing = height * CLOSES_PAST
+        if ((from >= closing) != (to >= closing)) {
+            haptics?.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        }
         return to - from
     }
 
@@ -112,11 +124,17 @@ internal class SheetPull(private val transition: BcHeldTransition) {
     }
 }
 
-/** A sheet pulled by the finger, with a third of its height to go before it closes. */
+/**
+ * A sheet pulled by the finger, with a third of its height to go before it closes. The phone ticks as the finger
+ * takes it past that third, and again if it brings it back.
+ */
 @Composable
 internal fun rememberSheetPull(): SheetPull {
     val transition = rememberHeldTransition(resting = 0f, tipsOver = CLOSES_PAST)
-    return remember(transition) { SheetPull(transition) }
+    val pull = remember(transition) { SheetPull(transition) }
+    val haptics = LocalHapticFeedback.current
+    SideEffect { pull.haptics = haptics }
+    return pull
 }
 
 /** Once [pull] has gone the whole way down, [onGone] is called, once. */
