@@ -23,6 +23,21 @@ class BcMotionTest {
     }
 
     @Test
+    fun `ce qui se déplace se pose sur un ressort, aussi long qu'avant quand on lâche sans élan`() {
+        val motion = BcMotion.forAnimatorScale(1f)
+
+        assertThat(motion.sheet).isEqualTo(BcSpring(settleMillis = 350))
+        assertThat(motion.drawer).isEqualTo(BcSpring(settleMillis = 400))
+        assertThat(motion.screen).isEqualTo(BcSpring(settleMillis = 400))
+        assertThat(motion.nudge).isEqualTo(BcSpring(settleMillis = 250))
+    }
+
+    @Test
+    fun `les fondus gardent leur durée`() {
+        assertThat(BcMotion.forAnimatorScale(1f).fadeMillis).isEqualTo(250)
+    }
+
+    @Test
     fun `les animations s'arrêtent quand Android demande de les supprimer`() {
         val motion = BcMotion.forAnimatorScale(0f)
 
@@ -31,6 +46,8 @@ class BcMotionTest {
         assertThat(motion.fadeMillis).isEqualTo(0)
         assertThat(motion.timelineMillis).isEqualTo(0)
         assertThat(motion.screenMillis).isEqualTo(0)
+        assertThat(motion.sheet.settleMillis).isEqualTo(0)
+        assertThat(motion.screen.settleMillis).isEqualTo(0)
     }
 
     @Test
@@ -38,6 +55,7 @@ class BcMotionTest {
         val motion = BcMotion.forAnimatorScale(0.5f)
 
         assertThat(motion.drawerMillis).isEqualTo(200)
+        assertThat(motion.sheet).isEqualTo(BcSpring(settleMillis = 175))
         assertThat(motion.reduced).isFalse()
     }
 }

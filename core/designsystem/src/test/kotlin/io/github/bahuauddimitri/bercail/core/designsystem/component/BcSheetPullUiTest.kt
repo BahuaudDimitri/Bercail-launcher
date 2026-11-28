@@ -35,6 +35,7 @@ import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
+import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
 import io.github.bahuauddimitri.bercail.core.designsystem.PIXEL_9
 import io.github.bahuauddimitri.bercail.core.designsystem.RecordingHaptics
@@ -179,6 +180,53 @@ class BcSheetPullUiTest {
         compose.waitForIdle()
 
         assertThat(visible).isEqualTo(false)
+    }
+
+    /** Frames drawn from now until the sheet has closed, the clock driven by hand. */
+    private fun framesUntilClosed(): Int {
+        var frames = 0
+        while (visible && frames < MAX_CLOSING_FRAMES) {
+            compose.mainClock.advanceTimeByFrame()
+            frames++
+        }
+        assertThat(visible).isEqualTo(false)
+        return frames
+    }
+
+    /** Pulls the sheet past its third, slowly, and lets go of it with the finger still. */
+    private fun releaseCalmly(): Int {
+        holdDown(distance = SHEET_HEIGHT * 0.4f)
+        compose.mainClock.autoAdvance = false
+        lift()
+        return framesUntilClosed().also { compose.mainClock.autoAdvance = true }
+    }
+
+    /** Pulls the sheet just as far in 40 ms and lets go of it on its way. */
+    private fun releaseFlung(): Int {
+        compose.mainClock.autoAdvance = false
+        // One go, so that the finger is still moving as it lifts.
+        compose.onNodeWithTag(BODY_TAG).performTouchInput {
+            down(Offset(centerX, top + 10f))
+            repeat(FLICK_STEPS) {
+                moveBy(Offset(0f, (SHEET_HEIGHT * 0.4f).dp.toPx() / FLICK_STEPS), delayMillis = FLICK_STEP_MILLIS)
+            }
+            up()
+        }
+        return framesUntilClosed().also { compose.mainClock.autoAdvance = true }
+    }
+
+    @Test
+    fun `lancée d'un coup sec, la feuille garde l'élan du doigt et se ferme plus tôt que lâchée calmement`() {
+        showPlain()
+        val calm = releaseCalmly()
+        // Once it has gone, it opens again, in its place.
+        compose.waitForIdle()
+        visible = true
+        compose.waitForIdle()
+
+        val flung = releaseFlung()
+
+        assertThat(flung).isLessThan(calm - FRAMES_PER_PICTURE)
     }
 
     @Test
@@ -333,5 +381,9 @@ class BcSheetPullUiTest {
         const val FINGER_FRAMES = 30
         const val FRAME_MILLIS = 16
         const val MILLIS = 1_000
+        const val MAX_CLOSING_FRAMES = 100
+        const val FLICK_STEPS = 4
+        const val FLICK_STEP_MILLIS = 10L
+        const val FRAMES_PER_PICTURE = 3
     }
 }

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.BcHeldTransition
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.rememberHeldTransition
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMotion
 import kotlin.math.roundToInt
 
 /** Where a finger may take a sheet to pull it down and close it. */
@@ -46,7 +47,8 @@ enum class BcSheetGrip {
 /**
  * A sheet that the finger pulls down: [transition] goes from 0, the sheet in its place, to 1, the sheet gone below
  * its own height. Let go past a third of its height, or flung down faster than its height in a second, it goes
- * the rest of the way down; let go before, it goes back up, without a bounce. It moves at most 20 times per second,
+ * the rest of the way down; let go before, it goes back up, on a spring without a bounce that starts at the finger's
+ * speed ([BcMotion.sheet]): flung, it lands sooner. It moves at most 20 times per second,
  * and nothing runs once it rests. A list inside it hands the gesture over through [connection] once at its top.
  */
 @Stable
@@ -130,7 +132,7 @@ internal class SheetPull(private val transition: BcHeldTransition) {
  */
 @Composable
 internal fun rememberSheetPull(): SheetPull {
-    val transition = rememberHeldTransition(resting = 0f, tipsOver = CLOSES_PAST)
+    val transition = rememberHeldTransition(resting = 0f, tipsOver = CLOSES_PAST, spring = BcMotion::sheet)
     val pull = remember(transition) { SheetPull(transition) }
     val haptics = LocalHapticFeedback.current
     SideEffect { pull.haptics = haptics }

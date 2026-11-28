@@ -11,8 +11,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMotion
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSpring
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
-import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -20,10 +20,11 @@ import kotlinx.coroutines.launch
 /**
  * A transition between two screens that the finger holds: [progress] goes from 0, the first screen, to 1, the
  * second. It follows the finger ([drag]); once the finger lets go ([release]) it settles on the nearer side, or on
- * the side it was flung to; it can also play the whole way alone ([playTo]), in [BcMotion.screenMillis], on the
- * prototype's curve, which lands softly, without a bounce.
- * Battery rule: [progress] changes at most 20 times per second, under the finger as when it settles, and once it
- * rests on a side nothing runs any more.
+ * the side it was flung to, on a spring without a bounce ([BcSpring]) that starts at the finger's speed: a flick lands
+ * sooner than a calm release. It can also play the whole way alone ([playTo]), on the same spring from a standstill,
+ * in [BcMotion.screen]'s time (400 ms).
+ * Battery rule: [progress] changes at most 20 times per second, under the finger as when it settles (the spring is
+ * worked out at each frame let through, from the time elapsed), and once it rests on a side nothing runs any more.
  */
 @Stable
 class BcHeldTransition internal constructor(
@@ -32,7 +33,7 @@ class BcHeldTransition internal constructor(
     /** Let go past this share of the way, it goes on to the second screen. */
     private val tipsOver: Float = HALF_WAY
 ) {
-    internal var motion: BcMotion = BcMotion.forAnimatorScale(1f)
+    internal var spring: BcSpring = BcMotion.forAnimatorScale(1f).screen
     private val shown = mutableFloatStateOf(resting)
     private var unsettled by mutableStateOf(false)
 
@@ -58,7 +59,7 @@ class BcHeldTransition internal constructor(
 
     /**
      * The finger lets go, moving at [velocity] (shares of the whole way per second): it settles on the side it was
-     * flung to, or else on the nearer one. Returns that side, 0 or 1.
+     * flung to, or else on the nearer one, starting at that speed. Returns that side, 0 or 1.
      */
     fun release(velocity: Float = 0f): Float {
         val from = finger ?: return settle?.to ?: shown.floatValue
@@ -68,19 +69,22 @@ class BcHeldTransition internal constructor(
             from >= tipsOver -> 1f
             else -> 0f
         }
-        settleTo(from, side)
+        settleTo(from, side, velocity)
         return side
     }
 
-    /** Plays the rest of the way to [side], 0 or 1, alone: a touch, the back gesture, a screen reader's action. */
+    /**
+     * Plays the rest of the way to [side], 0 or 1, alone: a touch, the back gesture, a screen reader's action. On its
+     * way elsewhere, it turns back without stopping first.
+     */
     fun playTo(side: Float) {
         val going = settle?.to ?: shown.floatValue.takeIf { finger == null }
-        if (going != side) settleTo(finger ?: shown.floatValue, side)
+        if (going != side) settleTo(finger ?: shown.floatValue, side, settle?.speed ?: 0f)
     }
 
-    private fun settleTo(from: Float, side: Float) {
+    private fun settleTo(from: Float, side: Float, velocity: Float) {
         finger = null
-        settle = Settle(from, side, (abs(side - from) * motion.screenMillis).toInt())
+        settle = Settle(from, side, velocity)
         unsettled = true
         drawFrames()
     }
@@ -97,22 +101,28 @@ class BcHeldTransition internal constructor(
     /** Draws this frame if the battery rule lets it. */
     private fun frame(nanos: Long) {
         val going = settle
-        val wanted = going?.at(nanos, motion) ?: finger ?: shown.floatValue
+        val wanted = going?.at(nanos, spring) ?: finger ?: shown.floatValue
         if (wanted != shown.floatValue && throttle.shouldDraw(nanos)) shown.floatValue = wanted
         if (going != null && going.isOver && shown.floatValue == going.to) settle = null
     }
 
-    /** On its way from [from] to [to], in [millis] from its first frame. */
-    private class Settle(val from: Float, val to: Float, val millis: Int) {
+    /** On its way from [from] to [to] on a spring, let go at [velocity] at its first frame. */
+    private class Settle(val from: Float, val to: Float, private val velocity: Float) {
         private var start = -1L
         var isOver = false
             private set
 
-        fun at(nanos: Long, motion: BcMotion): Float {
+        /** How fast it went at its last frame, in shares of the whole way per second. */
+        var speed = velocity
+            private set
+
+        fun at(nanos: Long, spring: BcSpring): Float {
             if (start < 0) start = nanos
-            val elapsed = if (millis == 0) 1f else (nanos - start) / NANOS_PER_MILLI / millis
-            isOver = elapsed >= 1f
-            return if (isOver) to else from + (to - from) * motion.easing.transform(elapsed)
+            val point = spring.at(from, to, velocity, (nanos - start) / NANOS_PER_SECOND)
+            isOver = point.settled
+            speed = point.velocity
+            // Flung away from its side, it may carry on a little before turning back, never past either end.
+            return point.position.coerceIn(0f, 1f)
         }
     }
 
@@ -120,7 +130,7 @@ class BcHeldTransition internal constructor(
         /** A flick this fast (the whole way in a second) carries it over, even before half way. */
         private const val FLING = 1f
         const val HALF_WAY = 0.5f
-        private const val NANOS_PER_MILLI = 1_000_000f
+        private const val NANOS_PER_SECOND = 1e9f
     }
 }
 
@@ -128,12 +138,19 @@ class BcHeldTransition internal constructor(
 @Composable
 fun rememberBcHeldTransition(resting: Float = 0f): BcHeldTransition = rememberHeldTransition(resting)
 
-/** The same, going on to the second screen once let go past [tipsOver] of the way (a sheet: a third). */
+/**
+ * The same, going on to the second screen once let go past [tipsOver] of the way (a sheet: a third), settling on
+ * the [spring] of what it moves ([BcMotion.screen] for a screen, [BcMotion.sheet] for a sheet).
+ */
 @Composable
-internal fun rememberHeldTransition(resting: Float, tipsOver: Float = BcHeldTransition.HALF_WAY): BcHeldTransition {
+internal fun rememberHeldTransition(
+    resting: Float,
+    tipsOver: Float = BcHeldTransition.HALF_WAY,
+    spring: (BcMotion) -> BcSpring = BcMotion::screen
+): BcHeldTransition {
     val scope = rememberCoroutineScope()
     val transition = remember { BcHeldTransition(resting, scope, tipsOver) }
-    val motion = BcTheme.motion
-    SideEffect { transition.motion = motion }
+    val chosen = spring(BcTheme.motion)
+    SideEffect { transition.spring = chosen }
     return transition
 }

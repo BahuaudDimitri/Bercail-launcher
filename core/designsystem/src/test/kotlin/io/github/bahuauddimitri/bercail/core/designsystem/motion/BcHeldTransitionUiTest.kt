@@ -12,6 +12,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
+import assertk.assertions.isLessThan
 import assertk.assertions.isLessThanOrEqualTo
 import assertk.assertions.isTrue
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMotion
@@ -23,7 +24,8 @@ import org.junit.runner.RunWith
 
 /**
  * The transition between two screens held by the finger: it follows the finger, settles on the nearer side or the
- * side it is flung to, plays alone in 400 ms, changes at most 20 times per second, and nothing runs once it rests.
+ * side it is flung to, on a spring without a bounce that keeps the finger's speed, plays alone in 400 ms, changes at
+ * most 20 times per second, and nothing runs once it rests.
  */
 @RunWith(AndroidJUnit4::class)
 class BcHeldTransitionUiTest {
@@ -144,6 +146,42 @@ class BcHeldTransitionUiTest {
         framesFor(millis = 600)
 
         assertThat(transition.progress).isEqualTo(1f)
+    }
+
+    /** How long the transition, let go at 0.6 moving at [velocity], takes to rest on the second screen. */
+    private fun arrivalAfterRelease(velocity: Float): Long {
+        act { drag(0.6f) }
+        framesFor(millis = 100)
+        act { release(velocity) }
+        val frames = framesFor(millis = 600)
+        assertThat(frames.last()).isEqualTo(1f)
+        return frames.indexOfFirst { it == 1f } * FRAME_MILLIS
+    }
+
+    @Test
+    fun `lâchée en pleine course, elle garde l'élan du doigt et arrive plus tôt que lâchée sans élan`() {
+        show()
+        val calm = arrivalAfterRelease(velocity = 0f)
+        act { playTo(0f) }
+        framesFor(millis = 600)
+
+        val flung = arrivalAfterRelease(velocity = 5f)
+
+        assertThat(flung).isLessThan(calm)
+    }
+
+    @Test
+    fun `lancée très fort, elle ne dépasse pas son bout et s'y pose`() {
+        show()
+        act { drag(0.9f) }
+        framesFor(millis = 100)
+
+        act { release(velocity = 40f) }
+        val frames = framesFor(millis = 600)
+
+        assertThat(frames).each { it.isBetween(0.9f, 1f) }
+        assertThat(frames.last()).isEqualTo(1f)
+        assertThat(transition.isMoving).isFalse()
     }
 
     @Test
