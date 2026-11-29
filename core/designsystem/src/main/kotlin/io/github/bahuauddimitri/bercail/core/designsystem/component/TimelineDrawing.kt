@@ -40,16 +40,19 @@ internal fun Density.dayScale(headroom: Dp, length: Float) =
 
 /**
  * The line itself: from the top edge down to now, thick, in the accent and with its glow; from now to midnight, a
- * hairline. Then the dots of the appointments and the ring of now. Everything is still: nothing here animates.
+ * hairline. Then the dots of the appointments and the ring of now. While the finger bends it, it [lean]s away from
+ * its place and its bent part lights up, with the appointments in it ([light], see TimelineGlow.kt); at rest it is
+ * straight and unlit. Nothing here animates by itself.
  */
 internal fun DrawScope.drawLine(
     now: Float,
     marks: List<BcTimelineMark>,
     day: DayScale,
     moment: BcMoment,
-    bent: Boolean,
+    light: LineLight?,
     lean: (Float) -> Float
 ) {
+    val bent = light != null
     val inset = LINE_INSET.toPx()
     fun at(y: Float) = Offset(size.width - inset - (if (bent) lean(y) else 0f), y)
 
@@ -65,16 +68,33 @@ internal fun DrawScope.drawLine(
     }
 
     val nowY = day.yOf(now)
-    drawPath(stretch(nowY, day.yOf(1f)), BcColors.stroke, style = Stroke(FUTURE_WIDTH.toPx(), cap = StrokeCap.Round))
+    val midnight = day.yOf(1f)
+    if (light != null) drawLightHalo(light, moment, 0f..midnight) { at(it).x }
+    drawStroke(stretch(nowY, midnight), BcColors.stroke, FUTURE_WIDTH, light, moment)
     val past = stretch(0f, nowY)
     drawGlow(past, moment)
-    drawPath(past, moment.accent, style = Stroke(PAST_WIDTH.toPx(), cap = StrokeCap.Round))
+    drawStroke(past, moment.accent, PAST_WIDTH, light, moment)
+    if (light != null) {
+        val apex = light.apex
+        drawLightApex(stretch(apex.start.coerceAtLeast(0f), apex.endInclusive.coerceAtMost(midnight)), light, moment)
+    }
     marks.forEach { mark ->
-        val center = at(day.yOf(mark.position))
+        val y = day.yOf(mark.position)
         val color = if (mark.position <= now) moment.accent else FUTURE_DOT
-        drawAppointment(center, MARK_RADIUS.toPx(), color, next = mark.next, accent = moment.accent)
+        val shown = if (light != null) moment.lit(color, light.at(y)) else color
+        drawAppointment(at(y), MARK_RADIUS.toPx(), shown, next = mark.next, accent = moment.accent)
     }
     drawNow(at(nowY), moment)
+}
+
+/** A stretch of the line in [color], [width] thick; under the [light], it turns to the light around the finger. */
+private fun DrawScope.drawStroke(path: Path, color: Color, width: Dp, light: LineLight?, moment: BcMoment) {
+    val style = Stroke(width.toPx(), cap = StrokeCap.Round)
+    if (light != null) {
+        drawPath(path, light.stroke(color, moment), style = style)
+    } else {
+        drawPath(path, color, style = style)
+    }
 }
 
 /**

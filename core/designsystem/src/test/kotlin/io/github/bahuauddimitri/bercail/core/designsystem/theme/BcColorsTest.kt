@@ -2,10 +2,12 @@ package io.github.bahuauddimitri.bercail.core.designsystem.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import assertk.assertThat
 import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
+import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextColor
@@ -72,6 +74,14 @@ class BcColorsTest {
     fun `le halo est l'accent à 55 %`() {
         BcMoment.entries.forEach { moment ->
             assertThat(moment.halo).isEqualTo(moment.accent.copy(alpha = 0.55f))
+        }
+    }
+
+    @Test
+    fun `le cœur de la lueur est l'accent mêlé de blanc à 60 %, plus clair que l'accent`() {
+        BcMoment.entries.forEach { moment ->
+            assertThat(moment.filament).isEqualTo(lerp(moment.accent, Color.White, 0.6f))
+            assertThat(moment.filament.luminance()).isGreaterThan(moment.accent.luminance())
         }
     }
 

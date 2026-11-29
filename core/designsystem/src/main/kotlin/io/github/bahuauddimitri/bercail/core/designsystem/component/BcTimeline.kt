@@ -100,8 +100,10 @@ data class BcTimelineEnd(val time: String, val caption: String, val description:
  * With [onOpenDay], the line answers to the finger like the alphabet of the search. A touch without sliding calls
  * [onOpenDay] with the appointment closest to the finger (or nothing on a day without any). While the finger slides
  * along it, the line bends around the finger and a bubble names the closest appointment (with a tick at each new
- * one); lifting the finger then calls [onOpenMark] with it. Moving the finger away to the left, past the bubble,
- * cancels: the bubble fades, the line straightens, and lifting opens nothing; coming back to the line resumes.
+ * one); the bent part lights up in the accent like a neon filament, hottest under the finger, with a soft halo, and
+ * the appointments in it light up too. Lifting the finger then calls [onOpenMark] with it. Moving the finger away to
+ * the left, past the bubble, cancels: the bubble fades, the line straightens and goes out, and lifting opens nothing;
+ * coming back to the line resumes.
  */
 @Composable
 fun BcTimeline(
@@ -135,7 +137,7 @@ fun BcTimeline(
     ) {
         Canvas(Modifier.matchParentSize()) {
             val day = dayScale(headroom, size.height)
-            drawLine(now.coerceIn(0f, 1f), visible, day, moment, bent = swell.value > 0f) { lean(it) }
+            drawLine(now.coerceIn(0f, 1f), visible, day, moment, lineLight(touch.finger, swell.value)) { lean(it) }
             if (end != null) drawEnd(day, moment, end.set, bent = swell.value > 0f) { lean(it) }
         }
         val scale = with(LocalDensity.current) { dayScale(headroom, maxHeight.toPx()) }
