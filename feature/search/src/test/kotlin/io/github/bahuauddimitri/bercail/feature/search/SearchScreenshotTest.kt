@@ -54,7 +54,7 @@ class SearchScreenshotTest {
             }
         }
         compose.mainClock.advanceTimeByFrame()
-        compose.waitForIdle()
+        compose.redraw()
         compose.onRoot().captureRoboImage("src/test/screenshots/$name.png", HALF_SIZE)
     }
 

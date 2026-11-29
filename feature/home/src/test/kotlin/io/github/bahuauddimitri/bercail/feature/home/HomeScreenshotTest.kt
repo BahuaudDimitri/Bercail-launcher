@@ -52,9 +52,8 @@ class HomeScreenshotTest {
     }
 
     private fun capture(name: String) {
-        // One more frame before capturing: an image still being drawn sometimes comes out blank.
         compose.mainClock.advanceTimeByFrame()
-        compose.waitForIdle()
+        compose.redraw()
         compose.onRoot().captureRoboImage("src/test/screenshots/$name.png", HALF_SIZE)
     }
 
