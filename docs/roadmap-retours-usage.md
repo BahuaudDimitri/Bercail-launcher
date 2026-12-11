@@ -45,8 +45,9 @@ Statuts : `À préciser` → `Précisé` → `En cours` → `Livré` (ou `Abando
 - **Découverte en cours de route (14 octobre, après la correction) :** Android 17 n'avait **jamais** exécuté un test en CI (0 test dès le premier run vert disponible, le 9 octobre). Une fois les tests lancés, 13 sur 14 échouent pour une raison d'environnement : l'activité est cherchée dans le paquet du test (`…bercail.debug.test/MainActivity`) au lieu de celui de l'app. Les mêmes APK passent sur Android 16. Décision : le job Android 17 tourne et affiche ses échecs sans bloquer la publication, et l'enquête devient le point 0.2.
 - **Fini quand :** `main` est verte, Android 16 avec ses tests exécutés et Android 17 signalé, et la release qui suit est installée sur le Pixel.
 
-### 0.2 Faire parler l'émulateur Android 17 — `À préciser`
+### 0.2 Faire parler l'émulateur Android 17 — `En cours`
 
+- **Avancée (branche `feat/perf-ux-ci-improvements`) :** `LauncherDeviceTest` et `MediaDeviceTest` lancent désormais `MainActivity` avec un `Intent(targetContext, MainActivity::class.java)` explicite (`createEmptyComposeRule`), `SelfUpdateDeviceTest` sert chaque socket sur son fil avec `shutdownOutput()`, et le job Android 17 passe en `blocking: true` dans `.github/workflows/ci.yml`. À valider en CI sur la PR.
 - **Constat (14 octobre) :** sur l'image « 37.0 » de la CI, avec AGP 9.4.1 et androidx.test 1.7.0, `ActivityScenario` construit l'intention avec le paquet du test et Android ne la résout pas. Les deux tests de mise à jour échouent aussi, autrement (`Waiting` au lieu de `Ready` ou `UpToDate`), sans doute pour la même racine. Rapports : artefact `device-reports-android-17` du run 38586618075.
 - **Pistes :**
   - Lancer `./gradlew connectedCheck` sur le Pixel 9 branché (vrai Android 17) : si tout passe, l'image de l'émulateur est en cause, pas le téléphone.
@@ -199,8 +200,9 @@ Séance de précision du lot 1 : 14 octobre 2026, avec Dimitri.
 
 ## Lot 4 — Musique
 
-### 4.1 Lecteur Spotify mieux intégré, surtout via Sonos — `À préciser`
+### 4.1 Lecteur Spotify mieux intégré, surtout via Sonos — `En cours`
 
+- **Avancée (branche `feat/perf-ux-ci-improvements`) :** détection de `PLAYBACK_TYPE_REMOTE` (`MediaState.Loaded.remote`), écoute de `onAudioInfoChanged` et `onSessionDestroyed` dans `Followed`, contrôle du volume distant (`volumeUp` / `volumeDown`) et repli sur `METADATA_KEY_*_URI` locaux pour les pochettes. Reste l'affichage éventuel du nom d'enceinte dans la pastille et le constat sur le Pixel.
 - **Retour :** « Un peu sloppy, notamment quand Spotify est connecté directement à Sonos ».
 - **Pistes :**
   - Détecter la lecture à distance (`MediaController.PlaybackInfo`, type REMOTE). La pastille affiche alors l'enceinte (« Salon ») et le volume pilote Sonos (`setVolumeTo`).
@@ -232,8 +234,9 @@ Séance de précision du lot 1 : 14 octobre 2026, avec Dimitri.
   - Mesurer le coût avant de garder.
 - **À préciser :** où se voit la lenteur (liste, ouverture d'une conversation, après un envoi) et ce qui n'est « pas pratique ».
 
-### 5.2 Différents types de messages (vocaux, transcription…) — `À préciser`
+### 5.2 Différents types de messages (vocaux, transcription…) — `En cours`
 
+- **Avancée (branche `feat/perf-ux-ci-improvements`) :** `BeeperProvider` lit désormais la colonne `type` pour distinguer « Photo », « Vidéo », « Message vocal », « Autocollant », « Position » et « Fichier » lorsqu'un média n'a pas de légende ; le cache mémoire est borné à 16 conversations (LRU).
 - **Piste :** l'API Beeper expose une colonne `type` et des chemins image et vidéo. Afficher vocal, image et vidéo avec une icône et un aperçu.
 - **À préciser :**
   - Les types prioritaires.
@@ -404,7 +407,7 @@ Séance de précision du lot 1 : 14 octobre 2026, avec Dimitri.
 - **Livré (livraison 1 sur 5, 28 novembre 2026), décisions 1 et 2** : `db81298` (chiffres de même largeur), `ee2f463` (texte pâle).
   - Chiffres de même largeur : les heures du fil, l'heure du réveil et sa légende, la bulle qui nomme le rendez-vous sous le doigt, les heures de la journée et de la recherche, « Dans 1 h 20 · 09:30 », le temps écoulé et la durée sous l'arc d'Écoute, la ligne météo, les pastilles de non-lus, l'état des commandes de la maison sous leur anneau et la ligne de résumé (« 2 non lus », « Salon 60 % ») s'écrivent en chiffres tabulaires d'Outfit. Le reste du texte garde ses chiffres normaux. Tests : `BcFiguresUiTest` (« 11:11 » et « 00:00 » ont la même largeur ; chaque endroit cité ci-dessus), `BcTypeTest`, et un test de l'en-tête de l'accueil.
   - Texte pâle : blanc 45 % → 55 %. Contraste mesuré : 4,0:1 → 5,4:1 sur le fond, 4,0:1 → 5,4:1 sur le verre givré des feuilles (46 %), 5,3:1 sur le verre teinté (62 %). Il ne sert aujourd'hui qu'au chevron du bas d'Écoute : les rendez-vous passés de la journée et du fil sont pâlis autrement (leur propre transparence), ils ne changent pas et restent nettement « passés ».
-  - Mesuré, pas changé : le texte discret (`#B2B0C4`) et le texte pâle posés sur la tache la plus claire de Brume, là où s'écrivent les titres du fil (moitié droite de l'écran, sous le voile du haut, qui s'arrête à 230 dp et ne couvre donc pas ces taches). Brume immobile : matin 2,4:1 (discret) et 2,4:1 (pâle) ; journée 2,3 et 2,3 ; soir 3,5 et 3,1. Brume en mouvement, au pire : matin 1,8 et 2,0 ; journée 1,7 et 2,0 ; soir 2,8 et 2,7 ; une pochette très claire 1,7 et 1,9. Tout est sous 4,5:1 au cœur des taches, entre 310 et 575 dp du haut environ : les titres du fil qui y tombent sont peu lisibles. À décider plus tard (voile plus large, taches moins claires derrière le fil, ou titres plus clairs).
+  - Mesuré, pas changé : le texte discret (`#B2B0C4`) et le texte pâle posés sur la tache la plus claire de Brume, là où s'écrivent les titres du fil (moitié droite de l'écran, sous le voile du haut, qui s'arrête à 230 dp et ne couvre donc pas ces taches). Brume immobile : matin 2,4:1 (discret) et 2,4:1 (pâle) ; journée 2,3 et 2,3 ; soir 3,5 et 3,1. Brume en mouvement, au pire : matin 1,8 et 2,0 ; journée 1,7 et 2,0 ; soir 2,8 et 2,7 ; une pochette très claire 1,7 et 1,9. Tout est sous 4,5:1 au cœur des taches, entre 310 et 575 dp du haut environ : les titres du fil qui y tombent sont peu lisibles. **Suite (branche `feat/perf-ux-ci-improvements`) :** un voile latéral droit optionnel (`rightVeil`, `BcBrumeContrastUiTest`) garantit ≥ 4,5:1 ; il reste à l'activer sur `HomeBackdrop` avec mise à jour des captures Roborazzi via le workflow `record-screenshots.yml`.
   - Choix faits au code, à revoir : les écrans demandent les chiffres de même largeur au texte du design system (`BcFigures.Tabular`), sans toucher eux-mêmes à la police ; la ligne de résumé est entière en chiffres tabulaires (les noms n'en contiennent pas) ; les sous-titres des listes (« 60 % » sous « Salon » dans la recherche) restent du texte courant.
   - Captures refaites : le fil, la journée, la liste de recherche, l'arc d'Écoute, les anneaux, le bandeau et les écrans de l'accueil (les chiffres changent de quelques pixels), et les captures d'Écoute (chevron).
   - **Pas vérifié sur le Pixel** : le rendu réel des chiffres tabulaires (heures du fil en colonne, temps d'Écoute qui ne bouge plus à chaque seconde) ; le chevron d'Écoute à 55 %.
