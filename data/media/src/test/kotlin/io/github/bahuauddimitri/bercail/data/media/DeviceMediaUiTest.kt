@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.media.AudioManager
 import android.media.session.PlaybackState
+import android.net.Uri
 import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -33,6 +34,8 @@ import io.github.bahuauddimitri.bercail.core.testing.FakeAccess
 import io.github.bahuauddimitri.bercail.data.media.FakeSessions.Companion.SPOTIFY
 import io.github.bahuauddimitri.bercail.data.media.FakeSessions.Companion.YOUTUBE
 import io.github.bahuauddimitri.bercail.data.media.FakeSessions.Companion.YOUTUBE_MUSIC
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -487,6 +490,32 @@ class DeviceMediaUiTest {
         assertThat(shown.content).isEqualTo(before)
     }
 
+    @Test
+    fun `si l'app ne donne que l'adresse locale de la pochette, elle est lue aussi`() = runTest(dispatcher) {
+        val png = ByteArrayOutputStream().also { out ->
+            cover().compress(Bitmap.CompressFormat.PNG, 100, out)
+        }.toByteArray()
+        val address = Uri.parse("content://com.spotify.music.cover/looped")
+        shadowOf(phone.contentResolver).registerInputStream(address, ByteArrayInputStream(png))
+        apps.open(SPOTIFY, coverUri = address.toString())
+
+        val shown = watch()
+
+        assertThat(shown.content.cover).isNotNull()
+        assertThat(shown.content.cover!!.width).isEqualTo(300)
+        assertThat(shown.content.colors).isNotNull()
+    }
+
+    @Test
+    fun `une adresse web hors du téléphone n'est jamais lue pour la pochette`() = runTest(dispatcher) {
+        apps.open(SPOTIFY, coverUri = "https://example.com/cover.png")
+
+        val shown = watch()
+
+        assertThat(shown.content.cover).isNull()
+        assertThat(shown.content.colors).isNull()
+    }
+
     // ---------- the way to the app ----------
 
     @Test
@@ -639,15 +668,17 @@ class DeviceMediaUiTest {
 
     @Test
     fun `dès que l'accueil est caché, plus aucune session n'est suivie`() = runTest(dispatcher) {
-        val spotify = apps.open(SPOTIFY)
+        val spotify = apps.open(SPOTIFY, cover = cover())
         val shown = watch()
         assertThat(apps.watchersOf(spotify)).isEqualTo(1)
+        assertThat(media.cachedCoverCount).isEqualTo(1)
 
         shown.job.cancel()
         runCurrent()
 
         assertThat(apps.watchersOf(spotify)).isEqualTo(0)
         assertThat(apps.listeners).isEqualTo(0)
+        assertThat(media.cachedCoverCount).isEqualTo(0)
     }
 
     @Test

@@ -43,11 +43,12 @@ internal class FakeSessions(private val phone: Application) {
         artist: String? = "Kiasmos",
         state: Int = PlaybackState.STATE_PLAYING,
         cover: Bitmap? = null,
-        album: String? = null
+        album: String? = null,
+        coverUri: String? = null
     ): MediaController {
         val session = MediaController(phone, MediaSession(phone, app).sessionToken)
         shadowOf(session).setPackageName(app)
-        shadowOf(session).setMetadata(metadata(title, artist, cover = cover, album = album))
+        shadowOf(session).setMetadata(metadata(title, artist, cover = cover, album = album, coverUri = coverUri))
         shadowOf(session).setPlaybackState(playback(state))
         open.add(0, session)
         told()
@@ -135,13 +136,15 @@ internal class FakeSessions(private val phone: Application) {
             artist: String?,
             seconds: Long = 245,
             cover: Bitmap? = null,
-            album: String? = null
+            album: String? = null,
+            coverUri: String? = null
         ): MediaMetadata = MediaMetadata.Builder().apply {
             if (title != null) putString(MediaMetadata.METADATA_KEY_TITLE, title)
             if (artist != null) putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
             if (album != null) putString(MediaMetadata.METADATA_KEY_ALBUM, album)
             putLong(MediaMetadata.METADATA_KEY_DURATION, seconds * MILLIS)
             if (cover != null) putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover)
+            if (coverUri != null) putString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, coverUri)
         }.build()
 
         fun playback(state: Int, positionSeconds: Long = 0, at: Long = 0, actions: Long = EVERY_BUTTON): PlaybackState =

@@ -83,12 +83,17 @@ class DeviceMedia internal constructor(
     /** The session the home screen shows while someone listens: what the buttons and the position are about. */
     private val shown = MutableStateFlow<Heard?>(null)
 
+    internal val cachedCoverCount: Int get() = reader.cachedCount
+
     override val state: Flow<MediaState> = access.granted
         .map { Access.Notifications in it }
         .distinctUntilChanged()
         .flatMapLatest { allowed -> if (allowed) sessions() else flowOf(emptyList()) }
         .map { heard -> withContext(background) { chosenAmong(heard) } }
-        .onCompletion { shown.value = null }
+        .onCompletion {
+            shown.value = null
+            reader.clear()
+        }
         .distinctUntilChanged()
 
     override val position: Flow<Duration> = shown
