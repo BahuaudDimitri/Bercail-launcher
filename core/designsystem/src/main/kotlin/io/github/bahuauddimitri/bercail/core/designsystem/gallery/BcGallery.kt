@@ -521,6 +521,7 @@ private fun Brume() {
         state = state,
         weather = BcWeather.entries[weather],
         night = weather == 0,
+        rightVeil = true,
         modifier = Modifier.fillMaxWidth().height(BRUME_HEIGHT).wakesBrume(state)
     )
     BcText("Voile sur une image claire", style = BcTextStyle.Caption, color = BcTextColor.Muted)
