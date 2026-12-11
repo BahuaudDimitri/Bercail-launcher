@@ -3,6 +3,8 @@
 Oct 3, 2026 · @Dimitri
 
 > Copie mise à jour le 17 octobre 2026 (vague 4 de la direction « Cadran », livrée) du doc de passation (Claude Docs). Le doc d'origine reste la référence ; cette copie est mise à jour à chaque vague.
+>
+> **Note de référence :** [`docs/CATALOG.md`](CATALOG.md) fait foi pour l'inventaire vivant des modules, écrans et composants ; les anciennes passations ponctuelles sont archivées dans `docs/archive/`.
 
 ## Résumé
 
@@ -122,9 +124,9 @@ Révisée le 15 octobre 2026 avec la direction « Cadran ». Interface sombre un
 
 **Verre givré** : rendu seulement quand une feuille est ouverte, et seulement si rien ne bouge derrière (Brume figée : une feuille ouverte fige Brume). Flou par `RenderEffect` natif d'Android, sans bibliothèque ; Brume n'est enregistrée pour le verre que tant qu'une feuille est ouverte. Sur le fond d'écran de l'utilisateur, en économie d'énergie ou sans animations : verre teinté à 62 %, sans flou. Coût mesuré avec Perfetto avant d'être gardé (feuille de route, point 6.2 ; `scripts/measure-brume.sh`, modes avec feuille).
 
-## Réglages de Fil
+## Réglages de Bercail
 
-Les réglages s'ouvrent depuis la ligne « Réglages de Fil » en tête de la recherche (ou en tapant « réglages »). Ils sont stockés localement (DataStore).
+Les réglages s'ouvrent depuis la ligne « Réglages de Bercail » en tête de la recherche (ou en tapant « réglages »). Ils sont stockés localement (DataStore).
 
 | Réglage | Valeurs | Défaut |
 | --- | --- | --- |
@@ -146,23 +148,20 @@ La première vague construit le module `core:designsystem` d'après le prototype
 
 | Composant | Rôle |
 | --- | --- |
-| `FilTheme` et tokens | Couleurs, typographie Outfit, espacements, rayons, durées et courbes d'animation |
-| `FilText` | Styles nommés : titre d'agenda, corps, libellé, discret |
-| `FilIcon` | Jeu d'icônes du prototype : lampe, film, volets, flamme, bulle, maison, agenda, roue, note, lecture, pause, précédent, suivant, micro, envoyer, retour |
-| `FilButton` | Primaire clair, secondaire en verre, rond à icône |
-| `FilPersonTile` | Tuile pastel d'une personne + pastille de non-lus |
-| `FilHomeToggle` | Commande maison ronde, allumée ou éteinte, avec nom et état |
-| `FilPill` | Pastille musique, réponses rapides, puces |
-| `FilSearchField` | Barre « Chercher » qui est aussi le champ |
-| `FilDrawer` | Tiroir en verre : poignée, sections qui se replient, glisser haut/bas, hauteur animée |
-| `FilSheet` | Le même tiroir pour la conversation, la journée, les apps média |
-| `FilListRow` | Ligne de liste : apps, résultats, événements |
-| `FilAlphabetRail` | Alphabet en vague |
-| `FilTimeline` | Ligne du temps verticale ou horizontale |
-| `FilBubble` | Bulle de message, avec « Annuler l'envoi » et son anneau |
-| `FilProgress` | Barre de progression touchable |
-| `FilSegmented`, `FilSwitch` | Choix et interrupteurs des réglages |
-| `FilBrume`, `FilWeatherLayer` | Fond Brume et effets météo (pluie, gouttes, vent, neige, étoiles) |
+| `BcTheme` et tokens | Couleurs, typographie Outfit, espacements, rayons, durées et courbes d'animation |
+| `BcText` | Styles nommés : titre d'agenda, corps, libellé, discret |
+| `BcIcon` | Jeu d'icônes du prototype : lampe, film, volets, flamme, bulle, maison, agenda, roue, note, lecture, pause, précédent, suivant, micro, envoyer, retour |
+| `BcButton` | Primaire clair, secondaire en verre, rond à icône |
+| `BcRing`, `BcListRow` | Anneau de personne ou commande maison + pastille de non-lus, et lignes de liste |
+| `BcPill`, `BcMusicPill` | Pastille musique et puces en verre |
+| `BcSearchField` | Barre « Chercher » qui est aussi le champ |
+| `BcBand`, `BcBandSheet`, `BcSheet` | Bandeau plat, feuille de verre givré (poignée, glisser haut/bas, conversation, journée, apps média) |
+| `BcAlphabetRail` | Alphabet en vague |
+| `BcTimeline` | Ligne du temps verticale |
+| `BcBubble` | Bulle de message, avec « Annuler l'envoi » et son anneau |
+| `BcProgress`, `BcArcProgress` | Barres de progression touchables |
+| `BcSegmented`, `BcSwitch` | Choix et interrupteurs des réglages |
+| `BcBrume`, `BcWeather` | Fond Brume et effets météo (pluie, gouttes, vent, neige, étoiles) |
 
 **Règle « seulement le design system »**, vérifiée automatiquement à trois niveaux :
 
@@ -224,7 +223,7 @@ Les écrans ne connaissent que le module `domain` et ses interfaces ; chaque mod
 
 - Kotlin, Jetpack Compose (thème propre, pas de Material par défaut), Gradle en Kotlin DSL avec catalogue de versions.
 - Coroutines et Flow pour tous les flux (notifications, média, maison).
-- Hilt pour l'injection, DataStore pour les réglages, OkHttp + kotlinx.serialization pour le pont Hue (HTTPS + flux d'événements) et la météo.
+- Injection manuelle centralisée dans `Sources.kt` (sans framework DI), DataStore pour les réglages, `HttpURLConnection` + `org.json` pour la météo (Open-Meteo) et les releases GitHub ; profil de démarrage (`baseline-prof.txt` + `profileinstaller`).
 - AndroidX Palette pour les couleurs de pochette, `RuntimeShader` (AGSL) pour la brume.
 - Version minimale : Android 16 (API 36), celle du Galaxy S25 en One UI 8.5. Compilée et ciblée pour Android 17 (API 37), celle du Pixel 9. Versions exactes des outils fixées à l'initialisation du projet.
 
@@ -560,7 +559,7 @@ Aucune fonction visible : on construit la chaîne qui protège tout le reste.
 - **Glisser la ligne des messages, fait le 13 octobre 2026.** Tiroir replié, glisser « 2 non lus · … » vers la droite fait suivre la ligne sous le doigt et écrit « Ouvrir Beeper » à sa place ; passé 64 dp, le texte s'éclaircit avec un tic, et lâcher ouvre Beeper. Trop court ou vers la gauche, la ligne revient. Le toucher et le glissement vertical ouvrent toujours le tiroir. La ligne de la maison ne glisse pas tant que la vague Maison est reportée ; celle des messages non plus tant que Beeper n'est pas relié. Essayé et validé par Dimitri sur le Pixel.
 - **Voile au toucher, fait le 13 octobre 2026 (demande de Dimitri : « regarde les marges lorsqu'un élément est cliqué »).** Bercail n'avait pas son propre effet de toucher : il montrait le rectangle sombre par défaut, collé au texte et à angles droits. Il a maintenant un voile clair à coins ronds, là tout de suite et qui s'efface au lâcher : autour d'une ligne nue (résumé, en-tête, tuile, commande maison) il déborde de 10 dp sur les côtés et de 4 dp en haut et en bas ; il prend la forme de ce qui en a une (bouton, rangée, pastille) ; il est sombre sur le bouton clair ; l'interrupteur et les points de pagination n'en ont pas. Essayé et validé par Dimitri sur le Pixel.
 - **Glisser la pastille musique, fait le 14 octobre 2026.** Glisser la pastille vers la droite la fait suivre le doigt et écrit « Ouvrir Spotify » (le nom de l'app qui joue) à sa place ; lâcher assez loin ouvre cette app. Vers la gauche, le doigt reste à l'accueil, qui passe à l'écran Écoute comme avant ; le toucher y mène toujours aussi. Même geste que la ligne des messages, partagé dans le design system. Essayé et validé par Dimitri sur le Pixel.
-- **La météo sur le fil, décidée le 14 octobre 2026, à développer.** La ligne météo quitte l'en-tête : la ligne du temps verticale prend la couleur du ciel prévu, porte les températures et se prolonge jusqu'au réveil du lendemain, marqué par un anneau aligné sur la pastille musique. Décisions, spécification, règles et plan en quatre étapes : `docs/passation-meteo-sur-le-fil.md` ; maquette : `design/prototype/meteo-sur-le-fil.html`.
+- **La météo sur le fil, décidée le 14 octobre 2026, à développer.** La ligne météo quitte l'en-tête : la ligne du temps verticale prend la couleur du ciel prévu, porte les températures et se prolonge jusqu'au réveil du lendemain, marqué par un anneau aligné sur la pastille musique. Décisions, spécification, règles et plan en quatre étapes archivés dans `docs/archive/passation-meteo-sur-le-fil.md` ; maquette : `design/prototype/meteo-sur-le-fil.html`.
 - **Retours à l'usage, recueillis le 14 octobre 2026, à préciser.** Une vingtaine de points rangés en 7 lots, chacun à préciser en séance avant tout développement : `docs/roadmap-retours-usage.md`.
 - **Lancée le 13 octobre 2026**, les points traités un par un, chacun discuté avec Dimitri avant d'être développé. **Ajoutés ce jour-là, à discuter** : une aide pour les trajets (idée encore ouverte) ; les gestes de l'accueil, par exemple glisser sur la ligne « 2 non lus » pour ouvrir Beeper directement ; la ligne du temps touchable, avec le même effet que l'alphabet.
 
