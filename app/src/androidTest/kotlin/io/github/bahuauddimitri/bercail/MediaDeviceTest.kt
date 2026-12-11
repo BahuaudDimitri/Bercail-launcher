@@ -1,5 +1,6 @@
 package io.github.bahuauddimitri.bercail
 
+import android.content.Intent
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -70,7 +71,7 @@ class MediaDeviceTest {
             }
         }
         try {
-            ActivityScenario.launch(MainActivity::class.java).use {
+            ActivityScenario.launch<MainActivity>(Intent(phone, MainActivity::class.java)).use {
                 awaitText("Essai · Bercail")
                 compose.onNodeWithText("Essai · Bercail").performClick()
 
