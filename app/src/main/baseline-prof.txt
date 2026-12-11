@@ -1,0 +1,25 @@
+# Startup & hot home-screen paths for Bercail (compiled into ART profile on release builds).
+Lio/github/bahuauddimitri/bercail/BercailApplication;
+HSPLio/github/bahuauddimitri/bercail/BercailApplication;->**(**)**
+Lio/github/bahuauddimitri/bercail/MainActivity;
+HSPLio/github/bahuauddimitri/bercail/MainActivity;->**(**)**
+Lio/github/bahuauddimitri/bercail/Sources;
+HSPLio/github/bahuauddimitri/bercail/Sources;->**(**)**
+Lio/github/bahuauddimitri/bercail/feature/home/HomeViewModel;
+HSPLio/github/bahuauddimitri/bercail/feature/home/HomeViewModel;->**(**)**
+Lio/github/bahuauddimitri/bercail/feature/home/HomeScreenKt;
+HSPLio/github/bahuauddimitri/bercail/feature/home/HomeScreenKt;->**(**)**
+Lio/github/bahuauddimitri/bercail/feature/home/HomeBackdropKt;
+HSPLio/github/bahuauddimitri/bercail/feature/home/HomeBackdropKt;->**(**)**
+Lio/github/bahuauddimitri/bercail/core/designsystem/theme/BcThemeKt;
+HSPLio/github/bahuauddimitri/bercail/core/designsystem/theme/BcThemeKt;->**(**)**
+Lio/github/bahuauddimitri/bercail/core/designsystem/brume/BcBrumeKt;
+HSPLio/github/bahuauddimitri/bercail/core/designsystem/brume/BcBrumeKt;->**(**)**
+Lio/github/bahuauddimitri/bercail/core/designsystem/component/BcTimelineKt;
+HSPLio/github/bahuauddimitri/bercail/core/designsystem/component/BcTimelineKt;->**(**)**
+Lio/github/bahuauddimitri/bercail/core/designsystem/component/BcBandKt;
+HSPLio/github/bahuauddimitri/bercail/core/designsystem/component/BcBandKt;->**(**)**
+Lio/github/bahuauddimitri/bercail/core/designsystem/component/BcDockKt;
+HSPLio/github/bahuauddimitri/bercail/core/designsystem/component/BcDockKt;->**(**)**
+Lio/github/bahuauddimitri/bercail/core/designsystem/component/BcFrostKt;
+HSPLio/github/bahuauddimitri/bercail/core/designsystem/component/BcFrostKt;->**(**)**
