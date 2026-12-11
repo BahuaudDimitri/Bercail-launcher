@@ -50,4 +50,10 @@ class MediaSessionsTest {
 
         assertThat(video.actions).containsExactlyInAnyOrder(MediaAction.Next, MediaAction.Seek)
     }
+
+    @Test
+    fun `la lecture sur le téléphone n'est pas marquée à distance par défaut`() {
+        assertThat(playing(spotify).remote).isEqualTo(false)
+        assertThat(playing(spotify).copy(remote = true).remote).isEqualTo(true)
+    }
 }

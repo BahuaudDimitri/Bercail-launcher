@@ -47,7 +47,9 @@ sealed interface MediaState {
         val content: MediaContent,
         val playing: Boolean,
         /** The buttons the remote may show for this app. */
-        val actions: Set<MediaAction> = MediaAction.entries.toSet()
+        val actions: Set<MediaAction> = MediaAction.entries.toSet(),
+        /** True when playing on another device (cast, Sonos, Spotify Connect). */
+        val remote: Boolean = false
     ) : MediaState {
         override val isLoaded get() = true
         override val isPlaying get() = playing
@@ -73,6 +75,8 @@ interface MediaSource {
     fun next()
     fun previous()
     fun seekTo(position: Duration)
+    fun volumeUp() = Unit
+    fun volumeDown() = Unit
 
     /** Shows what is loaded in its own app, growing out of the place of what was touched if [from] is given. */
     fun openApp(from: SourceBounds? = null)

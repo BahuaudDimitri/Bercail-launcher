@@ -11,6 +11,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Looper
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.PlaybackInfoBuilder
 import org.robolectric.shadows.ShadowMediaSessionManager
 import org.robolectric.util.ReflectionHelpers
 
@@ -93,6 +94,25 @@ internal class FakeSessions(private val phone: Application) {
         val said = playback(state, positionSeconds, at, actions)
         shadowOf(session).setPlaybackState(said)
         shadowOf(session).executeOnPlaybackStateChanged(said)
+        idle()
+    }
+
+    /** The app of [session] starts or stops casting to a remote speaker (Sonos, Cast). */
+    fun route(session: MediaController, remote: Boolean) {
+        val type = if (remote) {
+            MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
+        } else {
+            MediaController.PlaybackInfo.PLAYBACK_TYPE_LOCAL
+        }
+        val info = PlaybackInfoBuilder.newBuilder().setVolumeType(type).build()
+        shadowOf(session).setPlaybackInfo(info)
+        shadowOf(session).callbacks.toList().forEach { it.onAudioInfoChanged(info) }
+        idle()
+    }
+
+    /** The session disappears on its own without waiting for Android's active session list to update. */
+    fun destroy(session: MediaController) {
+        shadowOf(session).callbacks.toList().forEach { it.onSessionDestroyed() }
         idle()
     }
 

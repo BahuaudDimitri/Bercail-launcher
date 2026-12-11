@@ -46,9 +46,11 @@ internal interface MediaButtons {
     fun next()
     fun previous()
     fun seekTo(millis: Long)
+    fun volumeUp()
+    fun volumeDown()
 }
 
-private class SessionButtons(session: MediaController) : MediaButtons {
+private class SessionButtons(private val session: MediaController) : MediaButtons {
     private val controls = session.transportControls
 
     override fun play() = controls.play()
@@ -56,6 +58,8 @@ private class SessionButtons(session: MediaController) : MediaButtons {
     override fun next() = controls.skipToNext()
     override fun previous() = controls.skipToPrevious()
     override fun seekTo(millis: Long) = controls.seekTo(millis)
+    override fun volumeUp() = session.adjustVolume(AudioManager.ADJUST_RAISE, 0)
+    override fun volumeDown() = session.adjustVolume(AudioManager.ADJUST_LOWER, 0)
 }
 
 /**
@@ -118,6 +122,10 @@ class DeviceMedia internal constructor(
     override fun previous() = press { previous() }
 
     override fun seekTo(position: Duration) = press { seekTo(position.inWholeMilliseconds) }
+
+    override fun volumeUp() = press { volumeUp() }
+
+    override fun volumeDown() = press { volumeDown() }
 
     override fun openApp(from: SourceBounds?) {
         shown.value?.session?.let { context.show(it, from) }

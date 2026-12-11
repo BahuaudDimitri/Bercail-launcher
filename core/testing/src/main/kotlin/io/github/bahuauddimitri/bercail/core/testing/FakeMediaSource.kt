@@ -28,13 +28,17 @@ class FakeMediaSource(
     playing: Boolean = false,
     position: Duration = Duration.ZERO,
     private val ticking: Boolean = false,
-    private val actions: Set<MediaAction> = MediaAction.entries.toSet()
+    private val actions: Set<MediaAction> = MediaAction.entries.toSet(),
+    private val remote: Boolean = false
 ) : MediaSource {
     /** How many times its app was asked to open. */
     val appOpenings: Int get() = appOpenedFrom.size
 
     /** Where each opening of its app came from, in order: the place of what was touched, or nothing. */
     val appOpenedFrom = mutableListOf<SourceBounds?>()
+
+    /** Net remote volume steps asked by the screen during tests. */
+    var volumeSteps: Int = 0
 
     private data class Playback(
         val playlist: List<MediaContent>,
@@ -50,7 +54,11 @@ class FakeMediaSource(
     private val playback = MutableStateFlow(Playback(playlist, index = 0, playing = playing, position = position))
 
     override val state: Flow<MediaState> = playback
-        .map { it.content?.let { content -> MediaState.Loaded(content, it.playing, actions) } ?: MediaState.None }
+        .map {
+            it.content?.let { content ->
+                MediaState.Loaded(content, it.playing, actions, remote = remote)
+            } ?: MediaState.None
+        }
         .distinctUntilChanged()
 
     override val position: Flow<Duration> = flow {
@@ -76,6 +84,14 @@ class FakeMediaSource(
     override fun previous() = whenLoaded { it.moved(-1) }
 
     override fun seekTo(position: Duration) = whenLoaded { it.copy(position = position) }
+
+    override fun volumeUp() {
+        volumeSteps++
+    }
+
+    override fun volumeDown() {
+        volumeSteps--
+    }
 
     override fun openApp(from: SourceBounds?) {
         appOpenedFrom += from

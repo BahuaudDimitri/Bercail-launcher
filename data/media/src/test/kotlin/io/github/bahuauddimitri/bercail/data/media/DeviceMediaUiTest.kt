@@ -81,6 +81,8 @@ class DeviceMediaUiTest {
                 override fun next() = press("next")
                 override fun previous() = press("previous")
                 override fun seekTo(millis: Long) = press("seek to $millis")
+                override fun volumeUp() = press("volume up")
+                override fun volumeDown() = press("volume down")
 
                 private fun press(button: String) {
                     pressed += "${session.packageName}: $button"
@@ -273,6 +275,30 @@ class DeviceMediaUiTest {
         assertThat(apps.watchersOf(spotify)).isEqualTo(0)
     }
 
+    @Test
+    fun `une session détruite disparaît aussitôt et est oubliée`() = runTest(dispatcher) {
+        val spotify = apps.open(SPOTIFY)
+        val shown = watch()
+
+        apps.destroy(spotify)
+
+        assertThat(shown.state).isEqualTo(MediaState.None)
+        assertThat(apps.watchersOf(spotify)).isEqualTo(0)
+    }
+
+    @Test
+    fun `la lecture sur une enceinte distante suit le passage vers Sonos et ses retours`() = runTest(dispatcher) {
+        val spotify = apps.open(SPOTIFY, "Looped")
+        val shown = watch()
+        assertThat(shown.loaded.remote).isFalse()
+
+        apps.route(spotify, remote = true)
+        assertThat(shown.loaded.remote).isTrue()
+
+        apps.route(spotify, remote = false)
+        assertThat(shown.loaded.remote).isFalse()
+    }
+
     // ---------- the remote ----------
 
     @Test
@@ -311,13 +337,17 @@ class DeviceMediaUiTest {
         media.next()
         media.previous()
         media.seekTo(61.seconds)
+        media.volumeUp()
+        media.volumeDown()
 
         assertThat(pressed).containsExactly(
             "$SPOTIFY: pause",
             "$SPOTIFY: play",
             "$SPOTIFY: next",
             "$SPOTIFY: previous",
-            "$SPOTIFY: seek to 61000"
+            "$SPOTIFY: seek to 61000",
+            "$SPOTIFY: volume up",
+            "$SPOTIFY: volume down"
         )
     }
 
