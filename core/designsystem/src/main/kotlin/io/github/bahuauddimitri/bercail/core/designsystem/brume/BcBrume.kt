@@ -98,7 +98,8 @@ fun BcBrume(
     state: BcBrumeState = rememberBcBrumeState(),
     weather: BcWeather = BcWeather.Clear,
     night: Boolean = false,
-    wakeKey: Any? = null
+    wakeKey: Any? = null,
+    rightVeil: Boolean = false
 ) {
     val reduced = BcTheme.motion.reduced
     val powerSave by rememberPowerSaveMode()
@@ -115,7 +116,9 @@ fun BcBrume(
     SlowScreenWhileAlone(state)
     val seconds = rememberAnimationSeconds(running = state.isAnimating, start = BRUME_START_SECONDS)
 
-    Canvas(modifier.clipToBounds().clearAndSetSemantics {}) { drawBrume(seconds.value, colors, weather, night) }
+    Canvas(modifier.clipToBounds().clearAndSetSemantics {}) {
+        drawBrume(seconds.value, colors, weather, night, rightVeil)
+    }
 }
 
 /**
@@ -123,24 +126,31 @@ fun BcBrume(
  * as on Brume, so that the agenda stays readable on any picture. It never moves.
  */
 @Composable
-fun BcWallpaperVeil(modifier: Modifier = Modifier) {
-    Canvas(modifier.clearAndSetSemantics {}) { drawWallpaperVeil() }
+fun BcWallpaperVeil(modifier: Modifier = Modifier, rightVeil: Boolean = false) {
+    Canvas(modifier.clearAndSetSemantics {}) { drawWallpaperVeil(rightVeil) }
 }
 
 /** Pure drawing, also used by the tests. */
-internal fun DrawScope.drawWallpaperVeil() {
+internal fun DrawScope.drawWallpaperVeil(rightVeil: Boolean = false) {
     drawRect(BcColors.nightTop.copy(alpha = WALLPAPER_DIM))
     drawTopVeil()
+    if (rightVeil) drawRightVeil()
 }
 
 /** Where a still Brume rests: the same moment every time. */
 internal const val BRUME_START_SECONDS = 12f
 
 /**
- * One picture of Brume at [seconds]: sky, blobs, weather, top veil.
+ * One picture of Brume at [seconds]: sky, blobs, weather, top veil, and optional right-edge timeline veil.
  * Pure drawing, also used by the screenshot tests.
  */
-internal fun DrawScope.drawBrume(seconds: Float, colors: BcBrumeColors, weather: BcWeather, night: Boolean) {
+internal fun DrawScope.drawBrume(
+    seconds: Float,
+    colors: BcBrumeColors,
+    weather: BcWeather,
+    night: Boolean,
+    rightVeil: Boolean = false
+) {
     drawSky(night)
     if (night && (weather == BcWeather.Clear || weather == BcWeather.Wind)) drawStars(seconds)
     drawBlobs(seconds, colors, wind = weather == BcWeather.Wind, night = night)
@@ -151,6 +161,7 @@ internal fun DrawScope.drawBrume(seconds: Float, colors: BcBrumeColors, weather:
         BcWeather.Clear -> Unit
     }
     drawTopVeil()
+    if (rightVeil) drawRightVeil()
 }
 
 private fun DrawScope.drawSky(night: Boolean) {
@@ -187,6 +198,23 @@ private fun DrawScope.drawTopVeil() {
             endY = height
         ),
         size = size.copy(height = height)
+    )
+}
+
+private fun DrawScope.drawRightVeil() {
+    val width = RIGHT_VEIL.toPx().coerceAtMost(size.width)
+    val startX = size.width - width
+    drawRect(
+        brush = Brush.horizontalGradient(
+            0f to BcColors.nightTop.copy(alpha = 0f),
+            RIGHT_VEIL_MID_STOP to BcColors.nightTop.copy(alpha = RIGHT_VEIL_MID),
+            RIGHT_VEIL_TEXT_STOP to BcColors.nightTop.copy(alpha = RIGHT_VEIL_TEXT),
+            1f to BcColors.nightTop.copy(alpha = RIGHT_VEIL_EDGE),
+            startX = startX,
+            endX = size.width
+        ),
+        topLeft = Offset(startX, 0f),
+        size = size.copy(width = width)
     )
 }
 
@@ -229,8 +257,14 @@ private const val VEIL_TOP = 0.85f
 private const val WALLPAPER_DIM = 0.18f
 private const val VEIL_MIDDLE = 0.45f
 private const val VEIL_MIDDLE_STOP = 0.75f
+private const val RIGHT_VEIL_MID_STOP = 0.35f
+private const val RIGHT_VEIL_TEXT_STOP = 0.65f
+private const val RIGHT_VEIL_MID = 0.75f
+private const val RIGHT_VEIL_TEXT = 0.81f
+private const val RIGHT_VEIL_EDGE = 0.87f
 private const val DARKEN_STEPS = 12
 private val TOP_VEIL = 230.dp
+private val RIGHT_VEIL = 220.dp
 private val DAY_TOP = Color(0xFF14151E)
 private val DAY_BOTTOM = Color(0xFF1D1C29)
 private val NIGHT_SKY = Brush.verticalGradient(listOf(BcColors.nightTop, BcColors.nightBottom))

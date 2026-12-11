@@ -1,0 +1,33 @@
+name: Record screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  JAVA_VERSION: "25"
+
+jobs:
+  record:
+    name: Record Roborazzi reference screenshots
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+      - name: Record Roborazzi screenshots
+        run: ./gradlew recordRoborazziDebug
+      - name: Commit updated references
+        run: |
+          if [ -n "$(git status --porcelain -- '**/src/test/screenshots/*.png')" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add '**/src/test/screenshots/*.png'
+            git commit -m "test: record updated Roborazzi reference screenshots"
+            git push
+          fi
