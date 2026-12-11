@@ -186,6 +186,7 @@ class BeeperMessagesUiTest {
         notifications.tryEmit(Unit)
 
         assertThat(seen).containsExactly(listOf(0), listOf(1))
+        assertThat(beeper.asked.count { it.path == "/chats" }).isEqualTo(2)
         listener.cancel()
     }
 
