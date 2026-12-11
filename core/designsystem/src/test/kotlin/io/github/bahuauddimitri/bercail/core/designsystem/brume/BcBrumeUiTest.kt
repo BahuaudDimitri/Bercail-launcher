@@ -109,4 +109,16 @@ class BcBrumeUiTest {
 
         assertThat(state.isAnimating).isEqualTo(false)
     }
+
+    @Test
+    fun `quand Brume s'anime, elle ne recompose pas son composant à chaque image`() {
+        showBrume()
+        val initialCompositions = state.compositions
+
+        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
+
+        assertThat(state.isAnimating).isEqualTo(true)
+        assertThat(state.compositions).isEqualTo(initialCompositions)
+    }
 }
