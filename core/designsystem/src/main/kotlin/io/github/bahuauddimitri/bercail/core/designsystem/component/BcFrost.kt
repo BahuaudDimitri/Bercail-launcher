@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -24,6 +25,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
 /**
@@ -40,6 +42,17 @@ class BcFrost internal constructor(internal val picture: GraphicsLayer) {
 
     /** How many times the background was recorded for the glass. */
     internal var recordings = 0
+
+    /** How many times the blurred copy for the sheet was recorded. */
+    internal var blurRecordings = 0
+}
+
+/** Cached blur parameters and source version for one sheet so unchanged drags/redraws avoid re-blurring. */
+internal class FrostCache {
+    var density = Float.NaN
+    var effect: ComposeRenderEffect? = null
+    var recordings = -1
+    var size = IntSize.Zero
 }
 
 /** The frost of a screen: one per screen, shared by the background and its sheets. */
@@ -69,18 +82,30 @@ internal val SheetGlassKey = SemanticsPropertyKey<SheetGlass>("SheetGlass")
 
 /**
  * Draws behind a sheet the background of [frost], blurred by 36 dp and saturated by 1.7, at the place it has on
- * the screen. [blurred] holds the blurred copy; [shown] is how much of it shows; [origin] is where the sheet lies on
- * the screen.
+ * the screen. [blurred] holds the blurred copy; [cache] avoids rebuilding the effect and re-recording unchanged
+ * frames; [shown] is how much of it shows; [origin] is where the sheet lies on the screen.
  */
 internal fun Modifier.frostedBehind(
     frost: BcFrost,
     blurred: GraphicsLayer,
+    cache: FrostCache,
     shown: () -> Float,
     origin: () -> Offset
 ): Modifier = drawBehind {
-    blurred.renderEffect = frostEffect(this)
+    if (density != cache.density) {
+        cache.effect = frostEffect(this)
+        cache.density = density
+        blurred.renderEffect = cache.effect
+    }
+    val pictureSize = frost.picture.size
+    val validSize = pictureSize.width > 0 && pictureSize.height > 0
+    if (validSize && (frost.recordings != cache.recordings || pictureSize != cache.size)) {
+        blurred.record(pictureSize) { drawLayer(frost.picture) }
+        cache.recordings = frost.recordings
+        cache.size = pictureSize
+        frost.blurRecordings++
+    }
     blurred.alpha = shown()
-    blurred.record(frost.picture.size) { drawLayer(frost.picture) }
     val shift = frost.origin - origin()
     translate(shift.x, shift.y) { drawLayer(blurred) }
 }

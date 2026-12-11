@@ -79,6 +79,23 @@ class BcFrostUiTest {
     }
 
     @Test
+    fun `tant que Brume reste immobile, le flou d'une feuille n'est pas recalculé à chaque dessin`() {
+        show()
+        compose.waitForIdle()
+        val before = frost.blurRecordings
+        assertThat(before).isGreaterThan(0)
+
+        compose.redraw()
+
+        assertThat(frost.blurRecordings).isEqualTo(before)
+
+        tint = Color.Cyan
+        compose.waitForIdle()
+
+        assertThat(frost.blurRecordings).isGreaterThan(before)
+    }
+
+    @Test
     fun `sans Brume immobile derrière elle, la feuille garde un verre teinté à 62 pour cent`() {
         frostable = false
         show()

@@ -35,6 +35,7 @@ internal enum class GlassCut { Sheet, Full }
 @Stable
 internal class Glass(val frosting: BcFrost?, val blurred: GraphicsLayer, val cut: GlassCut) {
     var origin by mutableStateOf(Offset.Zero)
+    val cache = FrostCache()
 }
 
 /**
@@ -74,7 +75,7 @@ internal fun Modifier.glass(glass: Glass, shown: () -> Float = { 1f }): Modifier
             if (frosting !=
                 null
             ) {
-                Modifier.frostedBehind(frosting, glass.blurred, shown) { glass.origin }
+                Modifier.frostedBehind(frosting, glass.blurred, glass.cache, shown) { glass.origin }
             } else {
                 Modifier
             }
