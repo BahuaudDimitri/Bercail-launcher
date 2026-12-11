@@ -141,7 +141,8 @@ private class LocalGitHub : Closeable {
         thread(isDaemon = true) {
             while (!server.isClosed) {
                 try {
-                    server.accept().use(::answer)
+                    val caller = server.accept()
+                    thread(isDaemon = true) { caller.use(::answer) }
                 } catch (_: IOException) {
                     // The test is over, or the caller hung up.
                 }
@@ -154,15 +155,22 @@ private class LocalGitHub : Closeable {
     }
 
     private fun answer(caller: Socket) {
-        val request = caller.getInputStream().bufferedReader()
-        val path = request.readLine().orEmpty().split(" ").getOrNull(1)
-        request.skipHeaders()
-        val page = pages[path]
-        val status = if (page == null) "404 Not Found" else "200 OK"
-        caller.getOutputStream().run {
-            write("HTTP/1.1 $status\r\nContent-Length: ${page?.size ?: 0}\r\nConnection: close\r\n\r\n".toByteArray())
-            page?.let(::write)
-            flush()
+        try {
+            val request = caller.getInputStream().bufferedReader()
+            val path = request.readLine().orEmpty().split(" ").getOrNull(1)
+            request.skipHeaders()
+            val page = pages[path]
+            val status = if (page == null) "404 Not Found" else "200 OK"
+            caller.getOutputStream().run {
+                write(
+                    "HTTP/1.1 $status\r\nContent-Length: ${page?.size ?: 0}\r\nConnection: close\r\n\r\n".toByteArray()
+                )
+                page?.let(::write)
+                flush()
+            }
+            caller.shutdownOutput()
+        } catch (_: IOException) {
+            // The caller closed early or the server shut down.
         }
     }
 
