@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,6 +60,7 @@ internal const val MAX_LUMINANCE = 0.55f
 @Stable
 class BcBrumeState {
     internal var wakes by mutableIntStateOf(0)
+    internal var compositions = 0
 
     /** True while Brume draws new frames; false when still (paused, idle, battery saver, animations off). */
     var isAnimating by mutableStateOf(false)
@@ -109,10 +111,11 @@ fun BcBrume(
         }
     }
     DisposableEffect(state) { onDispose { state.isAnimating = false } }
+    SideEffect { state.compositions++ }
     SlowScreenWhileAlone(state)
-    val seconds by rememberAnimationSeconds(running = state.isAnimating, start = BRUME_START_SECONDS)
+    val seconds = rememberAnimationSeconds(running = state.isAnimating, start = BRUME_START_SECONDS)
 
-    Canvas(modifier.clipToBounds().clearAndSetSemantics {}) { drawBrume(seconds, colors, weather, night) }
+    Canvas(modifier.clipToBounds().clearAndSetSemantics {}) { drawBrume(seconds.value, colors, weather, night) }
 }
 
 /**
@@ -151,8 +154,7 @@ internal fun DrawScope.drawBrume(seconds: Float, colors: BcBrumeColors, weather:
 }
 
 private fun DrawScope.drawSky(night: Boolean) {
-    val (top, bottom) = if (night) BcColors.nightTop to BcColors.nightBottom else DAY_TOP to DAY_BOTTOM
-    drawRect(Brush.verticalGradient(listOf(top, bottom)))
+    drawRect(if (night) NIGHT_SKY else DAY_SKY)
 }
 
 private fun DrawScope.drawBlobs(t: Float, colors: BcBrumeColors, wind: Boolean, night: Boolean) {
@@ -231,3 +233,5 @@ private const val DARKEN_STEPS = 12
 private val TOP_VEIL = 230.dp
 private val DAY_TOP = Color(0xFF14151E)
 private val DAY_BOTTOM = Color(0xFF1D1C29)
+private val NIGHT_SKY = Brush.verticalGradient(listOf(BcColors.nightTop, BcColors.nightBottom))
+private val DAY_SKY = Brush.verticalGradient(listOf(DAY_TOP, DAY_BOTTOM))

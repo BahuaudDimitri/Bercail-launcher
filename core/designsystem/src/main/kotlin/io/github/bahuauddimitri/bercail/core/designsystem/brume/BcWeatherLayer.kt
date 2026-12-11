@@ -80,13 +80,14 @@ internal fun DrawScope.drawRain(t: Float) {
 internal fun DrawScope.drawGusts(t: Float) {
     val step = 6.dp.toPx()
     val wave = 5.dp.toPx()
+    val path = Path()
     GUSTS.forEach { gust ->
         val head = wrap(gust.x + gust.speed * t, -0.05f, 1.15f + gust.length)
         val x1 = (head - gust.length) * size.width
         val x2 = head * size.width
         if (x2 <= x1) return@forEach
         val y0 = gust.y * size.height
-        val path = Path()
+        path.reset()
         var x = x1
         path.moveTo(x, y0 + wave * sin(x / 38f + t * 2.2f + gust.phase))
         while (x < x2) {
