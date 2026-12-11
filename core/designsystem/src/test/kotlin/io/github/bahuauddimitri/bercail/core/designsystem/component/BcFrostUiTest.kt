@@ -46,6 +46,7 @@ class BcFrostUiTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var open by mutableStateOf(true)
     private var tint by mutableStateOf(Color.Magenta)
+    private var sheetHeight by mutableStateOf(200.dp)
     private var frostable by mutableStateOf(true)
     private lateinit var frost: BcFrost
 
@@ -61,7 +62,7 @@ class BcFrostUiTest {
                     modifier = Modifier.align(Alignment.BottomCenter),
                     frost = if (frostable) frost else null
                 ) {
-                    Box(Modifier.height(200.dp))
+                    Box(Modifier.height(sheetHeight))
                 }
             }
         }
@@ -85,11 +86,13 @@ class BcFrostUiTest {
         val before = frost.blurRecordings
         assertThat(before).isGreaterThan(0)
 
-        compose.redraw()
+        sheetHeight = 240.dp
+        compose.waitForIdle()
 
         assertThat(frost.blurRecordings).isEqualTo(before)
 
         tint = Color.Cyan
+        sheetHeight = 220.dp
         compose.waitForIdle()
 
         assertThat(frost.blurRecordings).isGreaterThan(before)
