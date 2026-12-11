@@ -33,6 +33,8 @@ class UnconnectedTest {
             next()
             previous()
             seekTo(10.seconds)
+            volumeUp()
+            volumeDown()
         }
 
         assertThat(Unconnected.media.state.first()).isEqualTo(MediaState.None)

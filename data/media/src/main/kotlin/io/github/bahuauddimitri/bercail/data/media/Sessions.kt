@@ -16,9 +16,18 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** One media session at one moment: what its app says it has loaded, and whether it plays. */
-internal class Heard(val session: MediaController, val metadata: MediaMetadata?, val playback: PlaybackState?) {
+internal class Heard(
+    val session: MediaController,
+    val metadata: MediaMetadata?,
+    val playback: PlaybackState?,
+    val playbackInfo: MediaController.PlaybackInfo? = session.playbackInfo
+) {
     /** Something is, or is about to be, heard. */
     val isMoving: Boolean get() = playback?.state in MOVING
+
+    /** True when the session plays on another device (Sonos, cast, Spotify Connect). */
+    val isRemote: Boolean
+        get() = playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE
 
     /** Where the content is at [now]: an app only says where it was when it last spoke. */
     fun positionAt(now: Long): Duration {
@@ -63,11 +72,20 @@ internal class Followed(private val main: Handler, private val tell: (List<Heard
     }
 
     @Synchronized
-    private fun told() = tell(ears.values.map { Heard(it.session, it.metadata, it.playback) })
+    private fun dropped(token: MediaSession.Token) {
+        ears.remove(token)?.let { ear ->
+            ear.session.unregisterCallback(ear)
+            told()
+        }
+    }
+
+    @Synchronized
+    private fun told() = tell(ears.values.map { Heard(it.session, it.metadata, it.playback, it.playbackInfo) })
 
     private inner class Ear(val session: MediaController) : MediaController.Callback() {
         var metadata: MediaMetadata? = session.metadata
         var playback: PlaybackState? = session.playbackState
+        var playbackInfo: MediaController.PlaybackInfo? = session.playbackInfo
 
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             this.metadata = metadata
@@ -78,6 +96,13 @@ internal class Followed(private val main: Handler, private val tell: (List<Heard
             playback = state
             told()
         }
+
+        override fun onAudioInfoChanged(info: MediaController.PlaybackInfo?) {
+            playbackInfo = info
+            told()
+        }
+
+        override fun onSessionDestroyed() = dropped(session.sessionToken)
     }
 }
 
@@ -113,7 +138,7 @@ internal class SessionReader(private val context: Context) {
             contents.getOrPut(said) { read(said, heard.session.packageName) }
         }
         return if (playing != null && content != null) {
-            MediaState.Loaded(content, playing, heard.playback.accepted())
+            MediaState.Loaded(content, playing, heard.playback.accepted(), remote = heard.isRemote)
         } else {
             null
         }
