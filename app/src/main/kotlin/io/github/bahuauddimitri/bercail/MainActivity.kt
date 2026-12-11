@@ -8,12 +8,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -92,28 +94,33 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Screen() {
         val searching by search.state.collectAsStateWithLifecycle()
-        val searchLinks = object : SearchLinks {
-            override fun onOpenSettings() {
-                settingsOpen = true
-            }
+        val searchLinks = remember {
+            object : SearchLinks {
+                override fun onOpenSettings() {
+                    settingsOpen = true
+                }
 
-            /** A person found by the search: the search closes, the conversation opens. */
-            override fun onOpenConversation(id: String) {
-                search.onOpenChange(false)
-                home.onOpenConversation(id)
-            }
+                /** A person found by the search: the search closes, the conversation opens. */
+                override fun onOpenConversation(id: String) {
+                    search.onOpenChange(false)
+                    home.onOpenConversation(id)
+                }
 
-            /** An appointment found by the search: the search closes, the day opens on it. */
-            override fun onOpenDay(eventId: String) {
-                search.onOpenChange(false)
-                home.onDayOpenChange(true, focus = eventId)
+                /** An appointment found by the search: the search closes, the day opens on it. */
+                override fun onOpenDay(eventId: String) {
+                    search.onOpenChange(false)
+                    home.onDayOpenChange(true, focus = eventId)
+                }
             }
         }
-        val homeLinks = object : HomeLinks {
-            override fun onAskAccess(access: Access) = questions.ask(access)
-            override fun onOpenAppSettings() = sources.phone.openAppSettings()
-            override fun onOpenMessagesApp(from: SourceBounds?) = sources.messages.openApp(from)
+        val homeLinks = remember {
+            object : HomeLinks {
+                override fun onAskAccess(access: Access) = questions.ask(access)
+                override fun onOpenAppSettings() = sources.phone.openAppSettings()
+                override fun onOpenMessagesApp(from: SourceBounds?) = sources.messages.openApp(from)
+            }
         }
+        val fadeMillis = BcTheme.motion.fadeMillis
         Box {
             HomeRoute(
                 viewModel = home,
@@ -128,7 +135,11 @@ class MainActivity : ComponentActivity() {
                     onSubmit = search::onSubmit
                 ) { SearchList(searching, search, search.icons, links = searchLinks) }
             )
-            AnimatedVisibility(visible = settingsOpen, enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(
+                visible = settingsOpen,
+                enter = fadeIn(tween(fadeMillis)),
+                exit = fadeOut(tween(fadeMillis))
+            ) {
                 SettingsRoute(
                     settings,
                     onBack = { settingsOpen = false },

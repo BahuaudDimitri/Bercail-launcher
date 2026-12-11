@@ -2,6 +2,7 @@ package io.github.bahuauddimitri.bercail
 
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -157,6 +158,21 @@ class LauncherUiTest {
 
             assertThat(activity.isFinishing).isFalse()
         }
+    }
+
+    @Test
+    fun `sans animations, les Réglages s'ouvrent et se referment d'un coup`() {
+        val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
+        Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        compose.activityRule.scenario.recreate()
+
+        openSettings()
+        compose.onNodeWithText("État de départ de la feuille").assertExists()
+
+        pressBack()
+
+        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithText("Fond d'écran").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Toutes les apps").assertExists()
     }
 
     @Test
