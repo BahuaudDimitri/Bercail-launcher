@@ -1,9 +1,14 @@
 package io.github.bahuauddimitri.bercail.data.media
 
+import android.content.ContentResolver
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.palette.graphics.Palette
 import io.github.bahuauddimitri.bercail.core.domain.Picture
 import io.github.bahuauddimitri.bercail.core.domain.media.CoverColors
+import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -32,6 +37,43 @@ internal fun Bitmap.asCover(): Cover {
     if (sized !== readable) sized.recycle()
     if (readable !== this) readable.recycle()
     return cover
+}
+
+/**
+ * Reads a cover from a local content or resource URI when the app did not embed a bitmap in its metadata.
+ * Reads at most [MAX_COVER_BYTES] in one stream pass and subsamples before creating the full bitmap.
+ */
+internal fun Context.loadCoverUri(raw: String): Bitmap? {
+    val uri = Uri.parse(raw)
+    if (uri.scheme !in LOCAL_COVER_SCHEMES) return null
+    return try {
+        val bytes = contentResolver.openInputStream(uri)?.use { it.readNBytes(MAX_COVER_BYTES + 1) }
+            ?.takeIf { it.isNotEmpty() && it.size <= MAX_COVER_BYTES }
+        bytes?.let(::decodeSampled)
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    }
+}
+
+private fun decodeSampled(bytes: ByteArray): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val largest = max(bounds.outWidth, bounds.outHeight)
+    if (largest <= 0) return null
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSizeFor(largest) }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+}
+
+private fun sampleSizeFor(largestSide: Int): Int {
+    var sample = 1
+    var current = largestSide
+    while (current / 2 >= LONGEST_SIDE) {
+        sample *= 2
+        current /= 2
+    }
+    return sample
 }
 
 /**
@@ -71,6 +113,8 @@ private fun Palette.Swatch.standsApartFrom(other: Palette.Swatch): Boolean {
  * of this size weighs 6.5 MB; Bercail keeps one for each media app whose session is open.
  */
 private const val LONGEST_SIDE = 1280
+private const val MAX_COVER_BYTES = 16 * 1024 * 1024
+private val LOCAL_COVER_SCHEMES = setOf(ContentResolver.SCHEME_CONTENT, ContentResolver.SCHEME_ANDROID_RESOURCE)
 private const val SAMPLE_SIDE = 112
 private const val FULL_TURN = 360f
 private const val HUE_APART = 30f

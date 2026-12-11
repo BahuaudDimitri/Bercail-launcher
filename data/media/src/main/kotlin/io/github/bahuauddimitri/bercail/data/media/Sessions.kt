@@ -90,12 +90,17 @@ internal class SessionReader(private val context: Context) {
     private val names = HashMap<String, String>()
     private val ids = HashMap<String, String>()
 
+    internal val cachedCount: Int get() = contents.size
+
     /** Forgets what was read from the sessions that are gone, and their covers with it. */
     fun keepOnly(heard: List<Heard>) {
         val still = Collections.newSetFromMap(IdentityHashMap<MediaMetadata, Boolean>())
         heard.mapNotNullTo(still) { it.metadata }
         contents.keys.retainAll(still)
     }
+
+    /** Drops every cached cover when the home screen stops listening. */
+    fun clear() = contents.clear()
 
     /** What the session has loaded, or nothing if it is stopped or its app has not given a title yet. */
     fun loaded(heard: Heard): MediaState.Loaded? {
@@ -122,7 +127,12 @@ internal class SessionReader(private val context: Context) {
             MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE
         )
         return title?.let {
-            val cover = COVER_KEYS.firstNotNullOfOrNull(metadata::getBitmap)?.asCover()
+            val fromBitmap = COVER_KEYS.firstNotNullOfOrNull(metadata::getBitmap)?.asCover()
+            val cover = fromBitmap ?: COVER_URI_KEYS.firstNotNullOfOrNull { key ->
+                metadata.getString(key)?.takeIf(String::isNotBlank)?.let(context::loadCoverUri)
+            }?.let { loaded ->
+                loaded.asCover().also { loaded.recycle() }
+            }
             MediaContent(
                 title = title,
                 // Spotify adds where the track comes from after the artist: "Kiasmos • À partir de…".
@@ -155,6 +165,12 @@ internal class SessionReader(private val context: Context) {
             MediaMetadata.METADATA_KEY_ALBUM_ART,
             MediaMetadata.METADATA_KEY_ART,
             MediaMetadata.METADATA_KEY_DISPLAY_ICON
+        )
+
+        val COVER_URI_KEYS = listOf(
+            MediaMetadata.METADATA_KEY_ALBUM_ART_URI,
+            MediaMetadata.METADATA_KEY_ART_URI,
+            MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI
         )
 
         const val NOT_THE_ARTIST = " • "
