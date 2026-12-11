@@ -111,7 +111,16 @@ class BeeperThreadUiTest {
         beeper.message("lea", "\$8", "Regarde ça", millis(13, 7), type = "IMAGE")
 
         assertThat(history().texts()).isEqualTo(
-            listOf("Photo", "Vidéo", "Message vocal", "Autocollant", "Position", "Fichier", "Pièce jointe", "Regarde ça")
+            listOf(
+                "Photo",
+                "Vidéo",
+                "Message vocal",
+                "Autocollant",
+                "Position",
+                "Fichier",
+                "Pièce jointe",
+                "Regarde ça"
+            )
         )
     }
 
