@@ -99,12 +99,38 @@ class BeeperThreadUiTest {
     }
 
     @Test
-    fun `une photo ou une vidéo, que Beeper ne donne pas, est annoncée comme une pièce jointe`() {
+    fun `les pièces jointes sans texte prennent le nom de leur type, et gardent leur légende si elle existe`() {
         beeper.chat("lea", "Léa")
         beeper.message("lea", "\$1", null, millis(13, 0), type = "IMAGE")
         beeper.message("lea", "\$2", " ", millis(13, 1), type = "VIDEO")
+        beeper.message("lea", "\$3", null, millis(13, 2), type = "VOICE_NOTE")
+        beeper.message("lea", "\$4", null, millis(13, 3), type = "STICKER")
+        beeper.message("lea", "\$5", null, millis(13, 4), type = "LOCATION")
+        beeper.message("lea", "\$6", null, millis(13, 5), type = "FILE")
+        beeper.message("lea", "\$7", null, millis(13, 6), type = "UNKNOWN")
+        beeper.message("lea", "\$8", "Regarde ça", millis(13, 7), type = "IMAGE")
 
-        assertThat(history().texts()).isEqualTo(listOf("Pièce jointe", "Pièce jointe"))
+        assertThat(history().texts()).isEqualTo(
+            listOf("Photo", "Vidéo", "Message vocal", "Autocollant", "Position", "Fichier", "Pièce jointe", "Regarde ça")
+        )
+    }
+
+    @Test
+    fun `le cache en mémoire ne garde que les seize conversations ouvertes le plus récemment`() {
+        for (index in 1..17) {
+            val id = "chat-$index"
+            beeper.chat(id, "Contact $index", at = index.toLong())
+            beeper.message(id, "\$$index", "Salut $index", millis(12, index))
+            open(id, mutableListOf()).cancel()
+        }
+
+        val evicted = mutableListOf<List<String>?>()
+        open("chat-1", evicted).cancel()
+        assertThat(evicted).containsExactly(null, listOf("Salut 1"))
+
+        val recent = mutableListOf<List<String>?>()
+        open("chat-17", recent).cancel()
+        assertThat(recent).containsExactly(listOf("Salut 17"))
     }
 
     @Test

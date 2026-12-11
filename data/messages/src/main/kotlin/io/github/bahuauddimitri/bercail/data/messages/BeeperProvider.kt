@@ -126,6 +126,7 @@ internal class BeeperProvider(private val beeper: ContentResolver) {
         private val time = rows.getColumnIndex("timestamp")
         private val room = rows.getColumnIndex("roomId")
         private val match = rows.getColumnIndex("is_search_match")
+        private val type = rows.getColumnIndex("type")
 
         /** The row as a message found, unless it was deleted or is only there around a message that matches. */
         fun foundOf(row: Cursor): FoundMessage? {
@@ -135,13 +136,13 @@ internal class BeeperProvider(private val beeper: ContentResolver) {
             }
         }
 
-        /** The row as a message, unless it was deleted. Beeper only gives texts: the rest is "an attachment". */
+        /** The row as a message, unless it was deleted. Empty media falls back to a typed label. */
         fun messageOf(row: Cursor): Message? = if (row.number(deleted) == 1L) {
             null
         } else {
             Message(
                 id = row.text(id).orEmpty(),
-                text = row.text(text)?.trim().orEmpty().ifEmpty { ATTACHMENT },
+                text = row.text(text)?.trim().orEmpty().ifEmpty { attachmentLabel(row.text(type)) },
                 mine = row.number(mine) == 1L,
                 author = row.text(author).orEmpty(),
                 at = Instant.ofEpochMilli(row.number(time)).atZone(zone).toLocalDateTime()
@@ -152,6 +153,16 @@ internal class BeeperProvider(private val beeper: ContentResolver) {
     private companion object {
         const val UNNAMED = "Sans nom"
         const val ATTACHMENT = "Pièce jointe"
+
+        fun attachmentLabel(type: String?): String = when (type?.trim()?.uppercase()) {
+            "IMAGE", "PHOTO" -> "Photo"
+            "VIDEO" -> "Vidéo"
+            "AUDIO", "VOICE", "VOICE_NOTE" -> "Message vocal"
+            "STICKER" -> "Autocollant"
+            "LOCATION" -> "Position"
+            "FILE", "DOCUMENT" -> "Fichier"
+            else -> ATTACHMENT
+        }
 
         /** What the sheet of a conversation shows; more would make a slow reading slower. */
         const val HISTORY_LENGTH = "30"

@@ -14,7 +14,8 @@ import io.github.bahuauddimitri.bercail.core.domain.messages.MessagesSource
 import io.github.bahuauddimitri.bercail.data.apps.asRect
 import io.github.bahuauddimitri.bercail.data.apps.reveal
 import java.time.ZoneId
-import java.util.concurrent.ConcurrentHashMap
+import java.util.Collections
+import java.util.LinkedHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineDispatcher
@@ -69,8 +70,13 @@ class BeeperMessages(
     private val beeper = BeeperProvider(this.context.contentResolver)
     private val allowed: Flow<Boolean> = access.granted.map { Access.Messages in it }.distinctUntilChanged()
 
-    /** What was last read of each conversation opened since Bercail started. Never written to a file. */
-    private val read = ConcurrentHashMap<String, List<Message>>()
+    /** What was last read of each of the last opened conversations since Bercail started. Never written to a file. */
+    private val read: MutableMap<String, List<Message>> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, List<Message>>(MAX_CACHED_THREADS, CACHE_LOAD_FACTOR, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Message>>?): Boolean =
+                size > MAX_CACHED_THREADS
+        }
+    )
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override val conversations: Flow<List<Conversation>> = allowed
@@ -109,8 +115,10 @@ class BeeperMessages(
         beeper.changes(),
         notifications.transformLatest {
             emit(Unit)
-            delay(settle)
-            emit(Unit)
+            if (settle > Duration.ZERO) {
+                delay(settle)
+                emit(Unit)
+            }
         }
     ).conflate()
 
@@ -138,5 +146,10 @@ class BeeperMessages(
         } catch (_: ActivityNotFoundException) {
             // Beeper went away in between: the screen simply stays where it is.
         }
+    }
+
+    private companion object {
+        const val MAX_CACHED_THREADS = 16
+        const val CACHE_LOAD_FACTOR = 0.75f
     }
 }
