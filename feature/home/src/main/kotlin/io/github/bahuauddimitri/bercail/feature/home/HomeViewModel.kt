@@ -33,7 +33,12 @@ import io.github.bahuauddimitri.bercail.core.domain.messages.messagesSummary
 import io.github.bahuauddimitri.bercail.core.domain.messages.unreadOutsideFavorites
 import io.github.bahuauddimitri.bercail.core.domain.screen.HomeBackground
 import io.github.bahuauddimitri.bercail.core.domain.screen.HomePage
+import io.github.bahuauddimitri.bercail.core.domain.screen.POND_SPOT_COUNT
+import io.github.bahuauddimitri.bercail.core.domain.screen.PondGround
+import io.github.bahuauddimitri.bercail.core.domain.screen.PondSpot
 import io.github.bahuauddimitri.bercail.core.domain.screen.backgroundFor
+import io.github.bahuauddimitri.bercail.core.domain.screen.nextPondSpot
+import io.github.bahuauddimitri.bercail.core.domain.screen.pondGroundFor
 import io.github.bahuauddimitri.bercail.core.domain.settings.Settings
 import io.github.bahuauddimitri.bercail.core.domain.settings.SettingsSource
 import io.github.bahuauddimitri.bercail.core.domain.time.AlarmSource
@@ -46,6 +51,7 @@ import io.github.bahuauddimitri.bercail.core.domain.weather.WeatherCondition
 import io.github.bahuauddimitri.bercail.core.domain.weather.WeatherSource
 import io.github.bahuauddimitri.bercail.core.domain.weather.weatherAt
 import java.time.LocalDateTime
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -113,6 +119,8 @@ data class HomeUiState(
     val page: HomePage = HomePage.Home,
     val drawerExpanded: Boolean = false,
     val background: HomeBackground = HomeBackground.Wallpaper,
+    val pondSpot: PondSpot = PondSpot(0),
+    val pondGround: PondGround = PondGround.WaterDay,
     /** False until the sources have been read once: nothing is drawn before. */
     val loaded: Boolean = false
 )
@@ -169,6 +177,7 @@ class HomeViewModel private constructor(
     /** What the user did with the drawer; until then, the setting decides. */
     private val drawerChoice = MutableStateFlow<Boolean?>(null)
     private val daySheet = MutableStateFlow(DaySheet())
+    private val pondSpot = MutableStateFlow(PondSpot(0))
 
     /** The day as it was last shown: what a touch on the sheet refers to. */
     private var shown: Day? = null
@@ -231,7 +240,8 @@ class HomeViewModel private constructor(
         }
     }
 
-    private val choices: Flow<Choices> = combine(wantedPage, drawerChoice, daySheet, remote.sheetOpen, ::Choices)
+    private val choices: Flow<Choices> =
+        combine(wantedPage, drawerChoice, daySheet, remote.sheetOpen, pondSpot, ::Choices)
 
     /** What the sheets over the home screen show: the media apps, a conversation. */
     private val sheets: Flow<Sheets> = combine(mediaApps, talk.state, dock.menu, ::Sheets)
@@ -242,6 +252,11 @@ class HomeViewModel private constructor(
     /** Where the content is. Only the remote of the Listen page collects it. */
     val position: StateFlow<Duration> =
         listen.media.position.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), Duration.ZERO)
+
+    /** Silently picks a fresh non-repeating safe-zone spot while the home screen is hidden. */
+    fun onRefreshPondSpot() {
+        pondSpot.value = nextPondSpot(pondSpot.value, Random.nextInt(1, POND_SPOT_COUNT), Random.nextBoolean())
+    }
 
     override fun onDrawerExpandedChange(expanded: Boolean) {
         drawerChoice.value = expanded
@@ -282,10 +297,11 @@ class HomeViewModel private constructor(
         val part = DayPart.at(day.now.toLocalTime())
         val favorites = favoritesAmong(drawer.conversations, drawer.settings.favoritePeople)
         val weather = day.forecast?.let { weatherAt(day.now, it) }
+        val condition = weather?.condition ?: WeatherCondition.Clear
         return HomeUiState(
             glance = if (day.agendaAllowed) glanceAt(day.now, day.events) else closedGlance,
             weatherLine = weather?.line,
-            weather = weather?.condition ?: WeatherCondition.Clear,
+            weather = condition,
             dayPart = part,
             dayLine = dayLineAt(day.now, day.events),
             wakeUp = wakeUpAt(day.now, day.alarm, day.forecast),
@@ -312,6 +328,8 @@ class HomeViewModel private constructor(
             page = choices.page.allowedWith(media),
             drawerExpanded = choices.drawerExpanded ?: drawer.settings.drawerExpandedAtStart,
             background = backgroundFor(media, drawer.settings.idleBackground),
+            pondSpot = choices.pondSpot,
+            pondGround = pondGroundFor(condition, part, choices.pondSpot.alternateGround),
             loaded = true
         )
     }
@@ -341,7 +359,13 @@ class HomeViewModel private constructor(
     private data class Listening(val media: MediaState, val allowed: Boolean)
 
     /** What the user chose on the screen: the page, the drawer, the sheets of the day and of the media apps. */
-    private data class Choices(val page: HomePage, val drawerExpanded: Boolean?, val day: DaySheet, val listen: Boolean)
+    private data class Choices(
+        val page: HomePage,
+        val drawerExpanded: Boolean?,
+        val day: DaySheet,
+        val listen: Boolean,
+        val pondSpot: PondSpot
+    )
 }
 
 /** Whether a content has come since [before], or starts playing: a pause, or a new track while it plays, do not. */

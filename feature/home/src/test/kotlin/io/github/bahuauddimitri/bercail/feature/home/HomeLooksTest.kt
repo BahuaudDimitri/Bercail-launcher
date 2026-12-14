@@ -6,12 +6,14 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcBrumeColors
+import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcPondGround
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcIcons
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMoment
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcPastel
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaContent
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaState
 import io.github.bahuauddimitri.bercail.core.domain.screen.HomePage
+import io.github.bahuauddimitri.bercail.core.domain.screen.PondGround
 import io.github.bahuauddimitri.bercail.core.domain.time.DayPart
 import io.github.bahuauddimitri.bercail.core.testing.Samples
 import kotlin.time.Duration.Companion.minutes
@@ -83,5 +85,20 @@ class HomeLooksTest {
     @Test
     fun `sur l'écran Écoute, la feuille des gens n'est pas ouverte et ne fige pas Brume`() {
         assertThat(playing.copy(drawerExpanded = true, page = HomePage.Listen).brumeMoves(searching = false)).isTrue()
+    }
+
+    @Test
+    fun `chaque paysage de l'étang correspond à son apparence et se fige sous une feuille ou la recherche`() {
+        assertThat(PondGround.WaterDay.look).isEqualTo(BcPondGround.WaterDay)
+        assertThat(PondGround.GrassClear.look).isEqualTo(BcPondGround.GrassClear)
+        assertThat(PondGround.RainWater.look).isEqualTo(BcPondGround.RainWater)
+        assertThat(PondGround.WindGrass.look).isEqualTo(BcPondGround.WindGrass)
+        assertThat(PondGround.SnowDusk.look).isEqualTo(BcPondGround.SnowDusk)
+        assertThat(PondGround.NightPond.look).isEqualTo(BcPondGround.NightPond)
+
+        val idle = HomeUiState()
+        assertThat(idle.pondMoves(searching = false)).isTrue()
+        assertThat(idle.pondMoves(searching = true)).isFalse()
+        assertThat(idle.copy(drawerExpanded = true).pondMoves(searching = false)).isFalse()
     }
 }

@@ -5,6 +5,7 @@ import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
@@ -15,6 +16,7 @@ import io.github.bahuauddimitri.bercail.core.domain.media.MediaSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaState
 import io.github.bahuauddimitri.bercail.core.domain.screen.HomeBackground
 import io.github.bahuauddimitri.bercail.core.domain.screen.HomePage
+import io.github.bahuauddimitri.bercail.core.domain.screen.PondGround
 import io.github.bahuauddimitri.bercail.core.domain.settings.IdleBackground
 import io.github.bahuauddimitri.bercail.core.domain.time.DayPart
 import io.github.bahuauddimitri.bercail.core.domain.weather.WeatherCondition
@@ -665,6 +667,24 @@ class HomeViewModelTest {
         assertThat(home.state.value.background).isEqualTo(HomeBackground.Brume(cover = null))
         assertThat(home.state.value.dayPart).isEqualTo(DayPart.Night)
     }
+
+    @Test
+    fun `sans musique, l'étang s'affiche et change de place sans se répéter quand on le rafraîchit`() =
+        runTest(dispatcher) {
+            val world = FakeWorld(Moment.Soir)
+            world.media.stop()
+            world.settings.change { it.copy(idleBackground = IdleBackground.Pond) }
+            val home = homeOf(world)
+            show(home)
+
+            assertThat(home.state.value.background).isEqualTo(HomeBackground.Pond)
+            assertThat(home.state.value.pondGround).isEqualTo(PondGround.NightPond)
+
+            val first = home.state.value.pondSpot.index
+            home.onRefreshPondSpot()
+            val second = home.state.value.pondSpot.index
+            assertThat(second).isNotEqualTo(first)
+        }
 
     // ---------- the agenda and the sheet of the day ----------
 

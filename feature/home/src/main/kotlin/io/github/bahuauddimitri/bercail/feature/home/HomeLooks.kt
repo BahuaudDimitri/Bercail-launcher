@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcBrumeColors
+import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcPondGround
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcWeather
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcBounds
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcIcons
@@ -17,6 +18,7 @@ import io.github.bahuauddimitri.bercail.core.domain.SourceBounds
 import io.github.bahuauddimitri.bercail.core.domain.home.HomeControl
 import io.github.bahuauddimitri.bercail.core.domain.media.CoverColors
 import io.github.bahuauddimitri.bercail.core.domain.screen.HomePage
+import io.github.bahuauddimitri.bercail.core.domain.screen.PondGround
 import io.github.bahuauddimitri.bercail.core.domain.time.DayPart
 import io.github.bahuauddimitri.bercail.core.domain.weather.WeatherCondition
 
@@ -92,8 +94,22 @@ internal val DayPart.moment: BcMoment
 internal val HomeUiState.underSheet: Boolean
     get() = (drawerExpanded && page == HomePage.Home) || dayOpen || listenOpen || talk != null
 
+/** Maps the domain pond ground to its design system palette and weather effects. */
+internal val PondGround.look: BcPondGround
+    get() = when (this) {
+        PondGround.WaterDay -> BcPondGround.WaterDay
+        PondGround.GrassClear -> BcPondGround.GrassClear
+        PondGround.RainWater -> BcPondGround.RainWater
+        PondGround.WindGrass -> BcPondGround.WindGrass
+        PondGround.SnowDusk -> BcPondGround.SnowDusk
+        PondGround.NightPond -> BcPondGround.NightPond
+    }
+
 /**
  * Brume moves only while music plays and no sheet covers the home, the search included: an open sheet freezes it,
  * so that its glass is frosted at once and nothing is redrawn behind it.
  */
 internal fun HomeUiState.brumeMoves(searching: Boolean): Boolean = media.isPlaying && !underSheet && !searching
+
+/** The pond moves gently while shown and uncovered by any sheet or the search drawer. */
+internal fun HomeUiState.pondMoves(searching: Boolean): Boolean = !underSheet && !searching

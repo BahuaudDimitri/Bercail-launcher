@@ -70,7 +70,10 @@ class MainActivity : ComponentActivity() {
     /** Nobody looks at the home screen anymore: a new version of Bercail may replace this one; no menu stays open. */
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) sources.onHomeHidden()
+        if (!isChangingConfigurations) {
+            sources.onHomeHidden()
+            home.onRefreshPondSpot()
+        }
         home.onCloseDockMenu()
     }
 
