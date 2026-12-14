@@ -55,20 +55,11 @@ private data class SpotPose(val x: Float, val y: Float, val deg: Float)
 
 private data class PondSpotLayout(val duck: SpotPose, val frog: SpotPose, val prop: SpotPose)
 
-private data class SpriteMotion(
-    val deg: Float,
-    val scaleX: Float,
-    val scaleY: Float,
-    val liftPx: Float = 0f
-)
+private data class SpriteMotion(val deg: Float, val scaleX: Float, val scaleY: Float, val liftPx: Float = 0f)
 
 private data class ShadowStyle(val color: Color, val dxFactor: Float, val dyFactor: Float)
 
-private data class CompanionPose(
-    val bitmap: ImageBitmap,
-    val motion: SpriteMotion,
-    val splashProgress: Float = -1f
-)
+private data class CompanionPose(val bitmap: ImageBitmap, val motion: SpriteMotion, val splashProgress: Float = -1f)
 
 private data class GroundPalette(
     val top: Color,
@@ -91,28 +82,58 @@ private val SAFE_SPOTS = listOf(
 
 private val PALETTES = mapOf(
     BcPondGround.WaterDay to GroundPalette(
-        Color(0xFF1B4D46), Color(0xFF29695B), Color(0xFF3A816B), Color(0xFF0D2925),
-        isWater = true, isNight = false, isSleep = false
+        Color(0xFF1B4D46),
+        Color(0xFF29695B),
+        Color(0xFF3A816B),
+        Color(0xFF0D2925),
+        isWater = true,
+        isNight = false,
+        isSleep = false
     ),
     BcPondGround.GrassClear to GroundPalette(
-        Color(0xFF27492E), Color(0xFF37643C), Color(0xFF4B7B4A), Color(0xFF152B19),
-        isWater = false, isNight = false, isSleep = false
+        Color(0xFF27492E),
+        Color(0xFF37643C),
+        Color(0xFF4B7B4A),
+        Color(0xFF152B19),
+        isWater = false,
+        isNight = false,
+        isSleep = false
     ),
     BcPondGround.RainWater to GroundPalette(
-        Color(0xFF1A2B36), Color(0xFF253D4B), Color(0xFF31505F), Color(0xFF0D171F),
-        isWater = true, isNight = false, isSleep = false
+        Color(0xFF1A2B36),
+        Color(0xFF253D4B),
+        Color(0xFF31505F),
+        Color(0xFF0D171F),
+        isWater = true,
+        isNight = false,
+        isSleep = false
     ),
     BcPondGround.WindGrass to GroundPalette(
-        Color(0xFF29402E), Color(0xFF3B593B), Color(0xFF4F6F49), Color(0xFF162418),
-        isWater = false, isNight = false, isSleep = false
+        Color(0xFF29402E),
+        Color(0xFF3B593B),
+        Color(0xFF4F6F49),
+        Color(0xFF162418),
+        isWater = false,
+        isNight = false,
+        isSleep = false
     ),
     BcPondGround.SnowDusk to GroundPalette(
-        Color(0xFF1D2538), Color(0xFF2B374F), Color(0xFF41526C), Color(0xFF101624),
-        isWater = false, isNight = false, isSleep = true
+        Color(0xFF1D2538),
+        Color(0xFF2B374F),
+        Color(0xFF41526C),
+        Color(0xFF101624),
+        isWater = false,
+        isNight = false,
+        isSleep = true
     ),
     BcPondGround.NightPond to GroundPalette(
-        Color(0xFF0C1220), Color(0xFF111C2D), Color(0xFF172738), Color(0xFF060A12),
-        isWater = true, isNight = true, isSleep = true
+        Color(0xFF0C1220),
+        Color(0xFF111C2D),
+        Color(0xFF172738),
+        Color(0xFF060A12),
+        isWater = true,
+        isNight = true,
+        isSleep = true
     )
 )
 
@@ -356,13 +377,6 @@ private fun DrawScope.duckPoseAt(
     sprites: PondSprites
 ): CompanionPose {
     val t = frame.seconds
-    if (isSleep) {
-        val breath = sin(t * 1.55f)
-        return CompanionPose(
-            sprites.duckSleep,
-            SpriteMotion(baseDeg, scaleX = 1f + breath * 0.018f, scaleY = 1f - breath * 0.014f)
-        )
-    }
     val tapAge = t - frame.duckTapAt
     val cyclePos = ((t % 6.0f) + 6.0f) % 6.0f
     val paddleProgress = when {
@@ -372,17 +386,28 @@ private fun DrawScope.duckPoseAt(
         else -> -1f
     }
     val baseRot = baseDeg + sin(t * 0.8f) * 3.5f
-    if (paddleProgress >= 0f) {
-        val impulse = sin(paddleProgress * PI).toFloat()
-        val wiggle = sin(paddleProgress * 2.0 * PI).toFloat() * 4.5f
-        return CompanionPose(
-            sprites.duckPaddle,
-            SpriteMotion(baseRot + wiggle, 1f + impulse * 0.048f, 1f - impulse * 0.038f),
-            splashProgress = paddleProgress
-        )
+    return when {
+        isSleep -> {
+            val breath = sin(t * 1.55f)
+            CompanionPose(
+                sprites.duckSleep,
+                SpriteMotion(baseDeg, scaleX = 1f + breath * 0.018f, scaleY = 1f - breath * 0.014f)
+            )
+        }
+        paddleProgress >= 0f -> {
+            val impulse = sin(paddleProgress * PI).toFloat()
+            val wiggle = sin(paddleProgress * 2.0 * PI).toFloat() * 4.5f
+            CompanionPose(
+                sprites.duckPaddle,
+                SpriteMotion(baseRot + wiggle, 1f + impulse * 0.048f, 1f - impulse * 0.038f),
+                splashProgress = paddleProgress
+            )
+        }
+        else -> {
+            val bitmap = if (cyclePos in 2.8f..3.6f) sprites.duckAwake else sprites.duckIdle
+            CompanionPose(bitmap, SpriteMotion(baseRot, 1f, 1f))
+        }
     }
-    val bitmap = if (cyclePos in 2.8f..3.6f) sprites.duckAwake else sprites.duckIdle
-    return CompanionPose(bitmap, SpriteMotion(baseRot, 1f, 1f))
 }
 
 private fun DrawScope.frogPoseAt(
@@ -392,13 +417,6 @@ private fun DrawScope.frogPoseAt(
     sprites: PondSprites
 ): CompanionPose {
     val t = frame.seconds
-    if (isSleep) {
-        val breath = sin(t * 1.45f + 0.9f)
-        return CompanionPose(
-            sprites.frogSleep,
-            SpriteMotion(baseDeg, scaleX = 1f + breath * 0.018f, scaleY = 1f - breath * 0.014f)
-        )
-    }
     val tapAge = t - frame.frogTapAt
     val cyclePos = ((t % 7.0f) + 7.0f) % 7.0f
     val waveProgress = when {
@@ -407,15 +425,25 @@ private fun DrawScope.frogPoseAt(
         else -> -1f
     }
     val baseRot = baseDeg + cos(t * 0.7f) * 2.5f
-    if (waveProgress >= 0f) {
-        val hop = sin(waveProgress * PI).toFloat()
-        val lift = hop * size.width * 0.022f
-        return CompanionPose(
-            sprites.frogWave,
-            SpriteMotion(baseRot, 1f - hop * 0.032f, 1f + hop * 0.046f, liftPx = lift)
-        )
+    return when {
+        isSleep -> {
+            val breath = sin(t * 1.45f + 0.9f)
+            CompanionPose(
+                sprites.frogSleep,
+                SpriteMotion(baseDeg, scaleX = 1f + breath * 0.018f, scaleY = 1f - breath * 0.014f)
+            )
+        }
+        waveProgress >= 0f -> {
+            val hop = sin(waveProgress * PI).toFloat()
+            val lift = hop * size.width * 0.022f
+            CompanionPose(
+                sprites.frogWave,
+                SpriteMotion(baseRot, 1f - hop * 0.032f, 1f + hop * 0.046f, liftPx = lift)
+            )
+        }
+        else -> {
+            val blinking = cyclePos in 2.00f..2.28f || cyclePos in 5.50f..5.72f
+            CompanionPose(if (blinking) sprites.frogBlink else sprites.frogIdle, SpriteMotion(baseRot, 1f, 1f))
+        }
     }
-    val blinking = cyclePos in 2.00f..2.28f || cyclePos in 5.50f..5.72f
-    val bitmap = if (blinking) sprites.frogBlink else sprites.frogIdle
-    return CompanionPose(bitmap, SpriteMotion(baseRot, 1f, 1f))
 }
