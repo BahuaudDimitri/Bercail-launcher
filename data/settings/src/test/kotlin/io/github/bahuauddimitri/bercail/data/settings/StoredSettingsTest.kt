@@ -58,6 +58,13 @@ class StoredSettingsTest {
         }
 
         assertThat(settings.idleBackground).isEqualTo(IdleBackground.Brume)
+
+        val pond = withSettings {
+            it.update { current -> current.copy(idleBackground = IdleBackground.Pond) }
+            it.settings.first()
+        }
+
+        assertThat(pond.idleBackground).isEqualTo(IdleBackground.Pond)
     }
 
     @Test
