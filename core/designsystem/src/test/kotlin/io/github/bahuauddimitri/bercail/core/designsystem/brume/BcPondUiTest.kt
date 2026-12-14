@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -18,6 +19,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMoment
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMomentScope
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
 import org.junit.Rule
 import org.junit.Test
@@ -34,16 +37,19 @@ class BcPondUiTest {
     private var active by mutableStateOf(true)
     private var ground by mutableStateOf(BcPondGround.WaterDay)
     private var spotIndex by mutableIntStateOf(0)
+    private var moment by mutableStateOf(BcMoment.Day)
 
     private fun showPond() = compose.setContent {
         BcTheme {
-            BcPond(
-                ground = ground,
-                spotIndex = spotIndex,
-                active = active,
-                state = state,
-                modifier = Modifier.fillMaxSize().wakesBrume(state).testTag("pond")
-            )
+            BcMomentScope(moment) {
+                BcPond(
+                    ground = ground,
+                    spotIndex = spotIndex,
+                    active = active,
+                    state = state,
+                    modifier = Modifier.fillMaxSize().wakesBrume(state).testTag("pond")
+                )
+            }
         }
     }
 
@@ -128,5 +134,33 @@ class BcPondUiTest {
             spotIndex = idx
             compose.waitForIdle()
         }
+    }
+
+    @Test
+    fun `toucher le canard ou la grenouille est détecté et ne recompose pas`() {
+        assertThat(pondHitAt(0.44f, 0.47f, 0)).isEqualTo(PondHit.Duck)
+        assertThat(pondHitAt(0.25f, 0.56f, 0)).isEqualTo(PondHit.Frog)
+        assertThat(pondHitAt(0.92f, 0.92f, 0)).isEqualTo(PondHit.None)
+        assertThat(pondHitAt(-1f, -1f, 0)).isEqualTo(PondHit.None)
+
+        showPond()
+        val initialCompositions = state.compositions
+        compose.onNodeWithTag("pond").performTouchInput {
+            click(Offset(width * 0.44f, height * 0.47f))
+        }
+        compose.waitForIdle()
+
+        assertThat(state.isAnimating).isEqualTo(true)
+        assertThat(state.compositions).isEqualTo(initialCompositions)
+    }
+
+    @Test
+    fun `la lumière et les ombres changent sans erreur à chaque moment de la journée`() {
+        showPond()
+        BcMoment.entries.forEach { currentMoment ->
+            moment = currentMoment
+            compose.waitForIdle()
+        }
+        assertThat(state.isAnimating).isEqualTo(true)
     }
 }
