@@ -55,4 +55,14 @@ class HomeScreenRulesTest {
     fun `sans contenu, Brume peut rester aux couleurs du moment si le réglage le demande`() {
         assertThat(backgroundFor(MediaState.None, IdleBackground.Brume)).isEqualTo(HomeBackground.Brume(cover = null))
     }
+
+    @Test
+    fun `sans contenu, l'étang des compagnons s'affiche si le réglage le demande`() {
+        assertThat(backgroundFor(MediaState.None, IdleBackground.Pond)).isEqualTo(HomeBackground.Pond)
+    }
+
+    @Test
+    fun `avec un contenu chargé, Brume remplace aussi l'étang`() {
+        assertThat(backgroundFor(playing, IdleBackground.Pond)).isEqualTo(HomeBackground.Brume(colors))
+    }
 }

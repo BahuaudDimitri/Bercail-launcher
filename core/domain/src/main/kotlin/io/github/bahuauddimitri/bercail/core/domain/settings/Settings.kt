@@ -7,7 +7,7 @@ import io.github.bahuauddimitri.bercail.core.domain.weather.City
 import kotlinx.coroutines.flow.Flow
 
 /** What is behind the home screen when nothing is loaded in a media app. */
-enum class IdleBackground { Wallpaper, Brume }
+enum class IdleBackground { Wallpaper, Brume, Pond }
 
 /** The settings of Bercail, with their defaults. */
 data class Settings(
