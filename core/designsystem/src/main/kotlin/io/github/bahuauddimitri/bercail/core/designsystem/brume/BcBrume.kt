@@ -188,7 +188,7 @@ private fun DrawScope.drawBlobs(t: Float, colors: BcBrumeColors, wind: Boolean, 
     }
 }
 
-private fun DrawScope.drawTopVeil() {
+internal fun DrawScope.drawTopVeil() {
     val height = TOP_VEIL.toPx()
     drawRect(
         brush = Brush.verticalGradient(
@@ -201,7 +201,7 @@ private fun DrawScope.drawTopVeil() {
     )
 }
 
-private fun DrawScope.drawRightVeil() {
+internal fun DrawScope.drawRightVeil() {
     val width = RIGHT_VEIL.toPx().coerceAtMost(size.width)
     val startX = size.width - width
     drawRect(
