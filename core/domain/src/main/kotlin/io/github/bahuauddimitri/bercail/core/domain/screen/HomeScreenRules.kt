@@ -20,11 +20,18 @@ sealed interface HomeBackground {
 
     /** Brume, in the colors of the [cover], or in the colors of the moment without one. */
     data class Brume(val cover: CoverColors?) : HomeBackground
+
+    /** The calm top-down pond with the duck and frog companions adapting to the weather. */
+    data object Pond : HomeBackground
 }
 
-/** Brume while a content is loaded; otherwise the wallpaper, or Brume of the moment if the setting asks for it. */
+/**
+ * Brume while a content is loaded; otherwise the user's wallpaper, Brume of the moment, or the companions' pond if the
+ * setting asks for it.
+ */
 fun backgroundFor(media: MediaState, idle: IdleBackground): HomeBackground = when {
     media is MediaState.Loaded -> HomeBackground.Brume(media.content.colors)
     idle == IdleBackground.Brume -> HomeBackground.Brume(cover = null)
+    idle == IdleBackground.Pond -> HomeBackground.Pond
     else -> HomeBackground.Wallpaper
 }
