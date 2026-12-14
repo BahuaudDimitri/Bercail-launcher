@@ -1,0 +1,132 @@
+package io.github.bahuauddimitri.bercail.core.designsystem.brume
+
+import android.content.Context
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import assertk.assertThat
+import assertk.assertions.isEqualTo
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(AndroidJUnit4::class)
+class BcPondUiTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val state = BcBrumeState()
+    private var active by mutableStateOf(true)
+    private var ground by mutableStateOf(BcPondGround.WaterDay)
+    private var spotIndex by mutableIntStateOf(0)
+
+    private fun showPond() = compose.setContent {
+        BcTheme {
+            BcPond(
+                ground = ground,
+                spotIndex = spotIndex,
+                active = active,
+                state = state,
+                modifier = Modifier.fillMaxSize().wakesBrume(state).testTag("pond")
+            )
+        }
+    }
+
+    @Test
+    fun `l'étang s'anime quand il est actif`() {
+        showPond()
+
+        assertThat(state.isAnimating).isEqualTo(true)
+    }
+
+    @Test
+    fun `l'étang est immobile sous une feuille ou la recherche`() {
+        active = false
+        showPond()
+
+        assertThat(state.isAnimating).isEqualTo(false)
+    }
+
+    @Test
+    fun `l'étang se fige après 10 secondes sans toucher l'écran`() {
+        showPond()
+
+        compose.mainClock.advanceTimeBy(9_000)
+        assertThat(state.isAnimating).isEqualTo(true)
+
+        compose.mainClock.advanceTimeBy(1_500)
+        assertThat(state.isAnimating).isEqualTo(false)
+    }
+
+    @Test
+    fun `toucher l'écran relance l'animation de l'étang`() {
+        showPond()
+        compose.mainClock.advanceTimeBy(11_000)
+
+        compose.onNodeWithTag("pond").performTouchInput { click() }
+        compose.waitForIdle()
+
+        assertThat(state.isAnimating).isEqualTo(true)
+    }
+
+    @Test
+    fun `un changement de paysage ou de position relance l'étang`() {
+        showPond()
+        compose.mainClock.advanceTimeBy(11_000)
+
+        ground = BcPondGround.RainWater
+        spotIndex = 3
+        compose.waitForIdle()
+
+        assertThat(state.isAnimating).isEqualTo(true)
+    }
+
+    @Test
+    fun `l'étang est immobile en économie d'énergie`() {
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsPowerSaveMode(true)
+        showPond()
+
+        assertThat(state.isAnimating).isEqualTo(false)
+    }
+
+    @Test
+    fun `l'étang est immobile quand Android supprime les animations`() {
+        Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        showPond()
+
+        assertThat(state.isAnimating).isEqualTo(false)
+    }
+
+    @Test
+    fun `l'étang ne recompose pas son composant à chaque image et supporte chaque paysage`() {
+        showPond()
+        val initialCompositions = state.compositions
+
+        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
+
+        assertThat(state.isAnimating).isEqualTo(true)
+        assertThat(state.compositions).isEqualTo(initialCompositions)
+
+        BcPondGround.entries.forEachIndexed { idx, nextGround ->
+            ground = nextGround
+            spotIndex = idx
+            compose.waitForIdle()
+        }
+    }
+}

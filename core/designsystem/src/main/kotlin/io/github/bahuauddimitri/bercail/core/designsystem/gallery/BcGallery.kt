@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcBrume
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcBrumeColors
+import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcPond
+import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcPondGround
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcWallpaperVeil
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcWeather
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.rememberBcBrumeState
@@ -529,6 +531,14 @@ private fun Brume() {
         BcWallpaperVeil(Modifier.matchParentSize())
         BcText("Journée libre", modifier = Modifier.padding(BcSpacing.l), style = BcTextStyle.AgendaTitle)
     }
+    BcText("Compagnons de l'étang", style = BcTextStyle.Caption, color = BcTextColor.Muted)
+    BcPond(
+        ground = BcPondGround.entries[weather],
+        spotIndex = 0,
+        active = playing,
+        state = state,
+        modifier = Modifier.fillMaxWidth().height(BRUME_HEIGHT).wakesBrume(state)
+    )
 }
 
 private const val ICONS_PER_ROW = 7
