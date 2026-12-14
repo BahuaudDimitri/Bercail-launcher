@@ -20,7 +20,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-internal class PondSprites(
+internal data class PondSprites(
     val duckIdle: ImageBitmap,
     val duckPaddle: ImageBitmap,
     val duckAwake: ImageBitmap,
@@ -102,8 +102,12 @@ internal fun DrawScope.drawPond(
     val frogBob = if (palette.isSleep) 0f else cos(seconds * 1.25f + 1f) * if (palette.isWater) 7f else 2.5f
     val frogCenter = Offset(size.width * spot.frog.x, size.height * spot.frog.y + frogBob)
 
-    drawGroundEffects(seconds, ground, palette, duckCenter, frogCenter)
-    drawPondProps(seconds, ground, palette, spot, frogCenter, sprites)
+    if (palette.isWater) {
+        drawWaterCausticsAndRipples(seconds, palette.isNight, duckCenter, frogCenter)
+    } else {
+        drawDappledShadows(seconds, wind = ground == BcPondGround.WindGrass, palette.shadow)
+    }
+    drawPondProps(seconds, ground, spot, frogCenter, sprites)
 
     val duckDeg = spot.duck.deg + if (palette.isWater) sin(seconds * 0.8f) * 3.5f else 0f
     val frogDeg = spot.frog.deg + if (palette.isWater) cos(seconds * 0.7f) * 2.5f else 0f
@@ -139,20 +143,6 @@ private fun DrawScope.drawPondWeather(seconds: Float, ground: BcPondGround) {
             drawNightFireflies(seconds)
         }
         BcPondGround.WaterDay, BcPondGround.GrassClear -> Unit
-    }
-}
-
-private fun DrawScope.drawGroundEffects(
-    t: Float,
-    ground: BcPondGround,
-    palette: GroundPalette,
-    duckCenter: Offset,
-    frogCenter: Offset
-) {
-    if (palette.isWater) {
-        drawWaterCausticsAndRipples(t, palette.isNight, duckCenter, frogCenter)
-    } else {
-        drawDappledShadows(t, wind = ground == BcPondGround.WindGrass, palette.shadow)
     }
 }
 
@@ -239,11 +229,11 @@ private fun DrawScope.drawRainRipples(t: Float) {
 private fun DrawScope.drawPondProps(
     t: Float,
     ground: BcPondGround,
-    palette: GroundPalette,
     spot: PondSpotLayout,
     frogCenter: Offset,
     sprites: PondSprites
 ) {
+    val palette = PALETTES.getValue(ground)
     val propBitmap = when {
         ground == BcPondGround.SnowDusk -> sprites.snowStone
         palette.isWater -> sprites.lotusPad
