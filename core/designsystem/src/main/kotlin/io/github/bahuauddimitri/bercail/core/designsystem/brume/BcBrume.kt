@@ -61,6 +61,8 @@ internal const val MAX_LUMINANCE = 0.55f
 class BcBrumeState {
     internal var wakes by mutableIntStateOf(0)
     internal var compositions = 0
+    internal var lastTouchX: Float = -1f
+    internal var lastTouchY: Float = -1f
 
     /** True while Brume draws new frames; false when still (paused, idle, battery saver, animations off). */
     var isAnimating by mutableStateOf(false)
@@ -68,6 +70,14 @@ class BcBrumeState {
 
     /** A touch on the screen: Brume moves again for 10 seconds. */
     fun wake() {
+        lastTouchX = -1f
+        lastTouchY = -1f
+        wakes++
+    }
+
+    internal fun wakeAt(normX: Float, normY: Float) {
+        lastTouchX = normX
+        lastTouchY = normY
         wakes++
     }
 }
@@ -80,7 +90,14 @@ fun Modifier.wakesBrume(state: BcBrumeState): Modifier = pointerInput(state) {
     awaitPointerEventScope {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.type == PointerEventType.Press) state.wake()
+            if (event.type == PointerEventType.Press) {
+                val pos = event.changes.firstOrNull()?.position
+                if (pos != null && size.width > 0 && size.height > 0) {
+                    state.wakeAt(pos.x / size.width, pos.y / size.height)
+                } else {
+                    state.wake()
+                }
+            }
         }
     }
 }

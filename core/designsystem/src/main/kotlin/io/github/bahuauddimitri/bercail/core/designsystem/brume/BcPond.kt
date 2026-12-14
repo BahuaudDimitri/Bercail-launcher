@@ -28,10 +28,12 @@ enum class BcPondGround {
     NightPond
 }
 
+private class PondTapState(var duckAt: Float = NO_TAP, var frogAt: Float = NO_TAP)
+
 /**
  * Calm top-down animated pond wallpaper featuring the duck and frog companions in clean vector-style landscapes with
- * weather effects and soft shadow play. Moves at 20 fps at most, freezes after 10 seconds without a touch, and stops in
- * battery saver or when Android disables animations.
+ * weather effects, moment lighting and soft shadow play. Moves at 20 fps at most, freezes after 10 seconds without a
+ * touch, and stops in battery saver or when Android disables animations.
  */
 @Composable
 fun BcPond(
@@ -43,9 +45,19 @@ fun BcPond(
     rightVeil: Boolean = true
 ) {
     val reduced = BcTheme.motion.reduced
+    val moment = BcTheme.moment
     val powerSave by rememberPowerSaveMode()
     val allowed = active && !reduced && !powerSave
+    val seconds = rememberAnimationSeconds(running = state.isAnimating, start = POND_START_SECONDS)
+    val taps = remember { PondTapState() }
     LaunchedEffect(allowed, state.wakes, ground, spotIndex) {
+        if (allowed && state.wakes > 0) {
+            when (pondHitAt(state.lastTouchX, state.lastTouchY, spotIndex)) {
+                PondHit.Duck -> taps.duckAt = seconds.value
+                PondHit.Frog -> taps.frogAt = seconds.value
+                PondHit.None -> Unit
+            }
+        }
         state.isAnimating = allowed
         if (allowed) {
             delay(POND_IDLE_FREEZE_MILLIS)
@@ -55,11 +67,11 @@ fun BcPond(
     DisposableEffect(state) { onDispose { state.isAnimating = false } }
     SideEffect { state.compositions++ }
     SlowScreenWhileAlone(state)
-    val seconds = rememberAnimationSeconds(running = state.isAnimating, start = POND_START_SECONDS)
     val sprites = rememberPondSprites()
 
     Canvas(modifier.clipToBounds().clearAndSetSemantics {}) {
-        drawPond(seconds.value, ground, spotIndex, sprites, rightVeil)
+        val frame = PondFrame(seconds.value, ground, spotIndex, moment, taps.duckAt, taps.frogAt)
+        drawPond(frame, sprites, rightVeil)
     }
 }
 
