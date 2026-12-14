@@ -97,7 +97,7 @@ internal class Followed(private val main: Handler, private val tell: (List<Heard
             told()
         }
 
-        override fun onAudioInfoChanged(info: MediaController.PlaybackInfo?) {
+        override fun onAudioInfoChanged(info: MediaController.PlaybackInfo) {
             playbackInfo = info
             told()
         }

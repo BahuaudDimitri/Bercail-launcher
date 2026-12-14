@@ -69,13 +69,7 @@ class BcBrumeState {
         internal set
 
     /** A touch on the screen: Brume moves again for 10 seconds. */
-    fun wake() {
-        lastTouchX = -1f
-        lastTouchY = -1f
-        wakes++
-    }
-
-    internal fun wakeAt(normX: Float, normY: Float) {
+    fun wake(normX: Float = -1f, normY: Float = -1f) {
         lastTouchX = normX
         lastTouchY = normY
         wakes++
@@ -93,7 +87,7 @@ fun Modifier.wakesBrume(state: BcBrumeState): Modifier = pointerInput(state) {
             if (event.type == PointerEventType.Press) {
                 val pos = event.changes.firstOrNull()?.position
                 if (pos != null && size.width > 0 && size.height > 0) {
-                    state.wakeAt(pos.x / size.width, pos.y / size.height)
+                    state.wake(pos.x / size.width, pos.y / size.height)
                 } else {
                     state.wake()
                 }
