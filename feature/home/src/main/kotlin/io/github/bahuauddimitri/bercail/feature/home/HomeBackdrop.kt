@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcBrume
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcBrumeColors
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcBrumeState
+import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcPond
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcWallpaperVeil
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFrost
 import io.github.bahuauddimitri.bercail.core.designsystem.component.frostSource
@@ -26,7 +27,8 @@ import io.github.bahuauddimitri.bercail.core.domain.screen.HomeBackground
 
 /**
  * What is behind the home screen: Brume in the colors of the cover while a content is loaded, fading in and out
- * over the user's wallpaper. While Brume covers the screen, the system no longer draws the wallpaper under it.
+ * over either the user's wallpaper or the companions' pond. While Bercail draws the background, the system no longer
+ * draws the wallpaper under it.
  */
 @Composable
 internal fun HomeBackdrop(state: HomeUiState, brume: BcBrumeState, frost: BcFrost, searching: Boolean) {
@@ -39,10 +41,22 @@ internal fun HomeBackdrop(state: HomeUiState, brume: BcBrumeState, frost: BcFros
     if (wanted != null) last.value = wanted
     val shown = last.value
     val opacity by animateFloatAsState(if (wanted != null) 1f else 0f, fade, label = "brume")
+    val isPond = state.background is HomeBackground.Pond
 
-    SystemWallpaper(visible = opacity < 1f)
-    // Under Brume, over the wallpaper: the agenda stays readable on any picture.
-    if (opacity < 1f) BcWallpaperVeil(Modifier.fillMaxSize().testTag(VEIL_TAG))
+    SystemWallpaper(visible = !isPond && opacity < 1f)
+    if (isPond && opacity < 1f) {
+        BcPond(
+            ground = state.pondGround.look,
+            spotIndex = state.pondSpot.index,
+            active = state.pondMoves(searching),
+            modifier = Modifier.fillMaxSize().testTag(POND_TAG).frostSource(frost),
+            state = brume,
+            rightVeil = true
+        )
+    } else if (opacity < 1f) {
+        // Under Brume, over the wallpaper: the agenda stays readable on any picture.
+        BcWallpaperVeil(Modifier.fillMaxSize().testTag(VEIL_TAG))
+    }
     if (shown != null && opacity > 0f) {
         val first by animateColorAsState(shown.first, tween(BcTheme.motion.fadeMillis), label = "brume first")
         val second by animateColorAsState(shown.second, tween(BcTheme.motion.fadeMillis), label = "brume second")

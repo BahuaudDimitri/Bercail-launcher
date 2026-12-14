@@ -48,6 +48,7 @@ internal const val TIMELINE_TAG = "home-timeline"
 internal const val MIDDLE_TAG = "home-middle"
 internal const val DRAWER_TAG = "home-drawer"
 internal const val BRUME_TAG = "home-brume"
+internal const val POND_TAG = "home-pond"
 internal const val VEIL_TAG = "home-veil"
 internal const val DAY_TAG = "home-day"
 internal const val LISTEN_TAG = "home-listen"
@@ -131,8 +132,10 @@ fun HomeScreen(
 ) {
     val brume = rememberBcBrumeState()
     val frost = rememberBcFrost()
-    // The sheets frost Brume only: the user's wallpaper is drawn by the system, out of reach. A sheet freezes Brume.
-    val sheetFrost = frost.takeIf { state.background is HomeBackground.Brume && !brume.isAnimating }
+    // The sheets frost Brume or Pond only: the user's wallpaper is drawn by the system, out of reach.
+    val sheetFrost = frost.takeIf {
+        (state.background is HomeBackground.Brume || state.background is HomeBackground.Pond) && !brume.isAnimating
+    }
     // A sheet is tinted glass: what it covers fades away, so that nothing shows through it.
     val covered = state.dayOpen || state.listenOpen || state.talk != null
     val uncovered by animateFloatAsState(
