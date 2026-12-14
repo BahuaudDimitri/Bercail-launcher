@@ -101,13 +101,15 @@ class SettingsUiTest {
     }
 
     @Test
-    fun `le fond sans musique est mon image par défaut, on peut choisir la brume du moment`() {
+    fun `le fond sans musique est mon image par défaut, on peut choisir l'étang ou la brume`() {
         show()
         assertThat(stored.idleBackground).isEqualTo(IdleBackground.Wallpaper)
 
-        compose.onNodeWithText("Brume du moment").performClick()
-
+        compose.onNodeWithText("Brume").performClick()
         assertThat(stored.idleBackground).isEqualTo(IdleBackground.Brume)
+
+        compose.onNodeWithText("L'étang").performClick()
+        assertThat(stored.idleBackground).isEqualTo(IdleBackground.Pond)
     }
 
     @Test

@@ -163,11 +163,25 @@ fun SettingsScreen(
     val settings = state.settings
     BcPanel("Réglages de Bercail", onBack, backDescription = "Retour à la recherche", modifier = modifier) {
         BcSectionLabel("Fond d'écran")
-        BcSettingRow("Sans musique", subtitle = "La brume du moment, ou ton image qui revient quand le son s'arrête") {
+        BcSettingRow(
+            title = "Sans musique",
+            subtitle = "L'étang animé, la brume du moment ou ton image quand le son s'arrête"
+        ) {
             BcSegmented(
-                options = listOf("Brume du moment", "Mon image"),
-                selected = if (settings.idleBackground == IdleBackground.Brume) 0 else 1,
-                onSelect = { actions.onIdleBackground(if (it == 0) IdleBackground.Brume else IdleBackground.Wallpaper) }
+                options = listOf("L'étang", "Brume", "Mon image"),
+                selected = when (settings.idleBackground) {
+                    IdleBackground.Pond -> 0
+                    IdleBackground.Brume -> 1
+                    IdleBackground.Wallpaper -> 2
+                },
+                onSelect = { index ->
+                    val chosen = when (index) {
+                        0 -> IdleBackground.Pond
+                        1 -> IdleBackground.Brume
+                        else -> IdleBackground.Wallpaper
+                    }
+                    actions.onIdleBackground(chosen)
+                }
             )
         }
         ListenRows(state, access, onPickMediaApp)
