@@ -162,7 +162,7 @@ internal fun DrawScope.drawBrume(
     night: Boolean,
     rightVeil: Boolean = false
 ) {
-    drawSky(night)
+    drawRect(if (night) NIGHT_SKY else DAY_SKY)
     if (night && (weather == BcWeather.Clear || weather == BcWeather.Wind)) drawStars(seconds)
     drawBlobs(seconds, colors, wind = weather == BcWeather.Wind, night = night)
     when (weather) {
@@ -173,10 +173,6 @@ internal fun DrawScope.drawBrume(
     }
     drawTopVeil()
     if (rightVeil) drawRightVeil()
-}
-
-private fun DrawScope.drawSky(night: Boolean) {
-    drawRect(if (night) NIGHT_SKY else DAY_SKY)
 }
 
 private fun DrawScope.drawBlobs(t: Float, colors: BcBrumeColors, wind: Boolean, night: Boolean) {
@@ -235,12 +231,14 @@ private fun Color.keptDark(): Color {
     var high = 1f
     repeat(DARKEN_STEPS) {
         val middle = (low + high) / 2
-        if (scaled(middle).luminance() > MAX_LUMINANCE) high = middle else low = middle
+        if (Color(red * middle, green * middle, blue * middle, alpha).luminance() > MAX_LUMINANCE) {
+            high = middle
+        } else {
+            low = middle
+        }
     }
-    return scaled(low)
+    return Color(red * low, green * low, blue * low, alpha)
 }
-
-private fun Color.scaled(factor: Float) = Color(red * factor, green * factor, blue * factor, alpha)
 
 private data class Blob(val x: Float, val y: Float, val phase: Float, val firstColor: Boolean)
 

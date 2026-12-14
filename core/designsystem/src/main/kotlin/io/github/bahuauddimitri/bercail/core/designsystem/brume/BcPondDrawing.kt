@@ -273,8 +273,11 @@ private fun DrawScope.drawPondWeather(seconds: Float, ground: BcPondGround) {
                 )
             }
         }
+
         BcPondGround.WindGrass -> drawGusts(seconds)
+
         BcPondGround.SnowDusk -> drawSnow(seconds)
+
         BcPondGround.NightPond -> {
             drawStars(seconds)
             repeat(11) { i ->
@@ -294,6 +297,7 @@ private fun DrawScope.drawPondWeather(seconds: Float, ground: BcPondGround) {
                 )
             }
         }
+
         BcPondGround.WaterDay, BcPondGround.GrassClear -> Unit
     }
 }
@@ -394,6 +398,7 @@ private fun DrawScope.duckPoseAt(
                 SpriteMotion(baseDeg, scaleX = 1f + breath * 0.018f, scaleY = 1f - breath * 0.014f)
             )
         }
+
         paddleProgress >= 0f -> {
             val impulse = sin(paddleProgress * PI).toFloat()
             val wiggle = sin(paddleProgress * 2.0 * PI).toFloat() * 4.5f
@@ -403,6 +408,7 @@ private fun DrawScope.duckPoseAt(
                 splashProgress = paddleProgress
             )
         }
+
         else -> {
             val bitmap = if (cyclePos in 2.8f..3.6f) sprites.duckAwake else sprites.duckIdle
             CompanionPose(bitmap, SpriteMotion(baseRot, 1f, 1f))
@@ -433,6 +439,7 @@ private fun DrawScope.frogPoseAt(
                 SpriteMotion(baseDeg, scaleX = 1f + breath * 0.018f, scaleY = 1f - breath * 0.014f)
             )
         }
+
         waveProgress >= 0f -> {
             val hop = sin(waveProgress * PI).toFloat()
             val lift = hop * size.width * 0.022f
@@ -441,6 +448,7 @@ private fun DrawScope.frogPoseAt(
                 SpriteMotion(baseRot, 1f - hop * 0.032f, 1f + hop * 0.046f, liftPx = lift)
             )
         }
+
         else -> {
             val blinking = cyclePos in 2.00f..2.28f || cyclePos in 5.50f..5.72f
             CompanionPose(if (blinking) sprites.frogBlink else sprites.frogIdle, SpriteMotion(baseRot, 1f, 1f))
