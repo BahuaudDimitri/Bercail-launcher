@@ -162,28 +162,7 @@ fun SettingsScreen(
 ) {
     val settings = state.settings
     BcPanel("Réglages de Bercail", onBack, backDescription = "Retour à la recherche", modifier = modifier) {
-        BcSectionLabel("Fond d'écran")
-        BcSettingRow(
-            title = "Sans musique",
-            subtitle = "L'étang animé, la brume du moment ou ton image quand le son s'arrête"
-        ) {
-            BcSegmented(
-                options = listOf("L'étang", "Brume", "Mon image"),
-                selected = when (settings.idleBackground) {
-                    IdleBackground.Pond -> 0
-                    IdleBackground.Brume -> 1
-                    IdleBackground.Wallpaper -> 2
-                },
-                onSelect = { index ->
-                    val chosen = when (index) {
-                        0 -> IdleBackground.Pond
-                        1 -> IdleBackground.Brume
-                        else -> IdleBackground.Wallpaper
-                    }
-                    actions.onIdleBackground(chosen)
-                }
-            )
-        }
+        BackgroundRow(settings.idleBackground, actions::onIdleBackground)
         ListenRows(state, access, onPickMediaApp)
         MessagesRows(state, access, onPickPeople)
         BcSectionLabel("Agenda")
@@ -219,6 +198,33 @@ fun SettingsScreen(
             onClick = actions::onOpenHomeScreenSettings
         )
         BcSettingRow("Paramètres du téléphone", onClick = actions::onOpenPhoneSettings)
+    }
+}
+
+/** What shows behind the home screen when nothing plays: the animated pond, Brume of the moment, or wallpaper. */
+@Composable
+private fun BackgroundRow(selected: IdleBackground, onSelect: (IdleBackground) -> Unit) {
+    BcSectionLabel("Fond d'écran")
+    BcSettingRow(
+        title = "Sans musique",
+        subtitle = "L'étang animé, la brume du moment ou ton image quand le son s'arrête"
+    ) {
+        BcSegmented(
+            options = listOf("L'étang", "Brume", "Mon image"),
+            selected = when (selected) {
+                IdleBackground.Pond -> 0
+                IdleBackground.Brume -> 1
+                IdleBackground.Wallpaper -> 2
+            },
+            onSelect = { index ->
+                val chosen = when (index) {
+                    0 -> IdleBackground.Pond
+                    1 -> IdleBackground.Brume
+                    else -> IdleBackground.Wallpaper
+                }
+                onSelect(chosen)
+            }
+        )
     }
 }
 
