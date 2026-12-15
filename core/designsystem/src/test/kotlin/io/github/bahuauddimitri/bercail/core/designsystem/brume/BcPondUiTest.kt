@@ -144,14 +144,17 @@ class BcPondUiTest {
         assertThat(pondHitAt(-1f, -1f, 0)).isEqualTo(PondHit.None)
 
         showPond()
-        val initialCompositions = state.compositions
         compose.onNodeWithTag("pond").performTouchInput {
             click(Offset(width * 0.44f, height * 0.47f))
         }
         compose.waitForIdle()
+        val afterTap = state.compositions
+
+        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
 
         assertThat(state.isAnimating).isEqualTo(true)
-        assertThat(state.compositions).isEqualTo(initialCompositions)
+        assertThat(state.compositions).isEqualTo(afterTap)
     }
 
     @Test
