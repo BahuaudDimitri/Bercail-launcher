@@ -7,8 +7,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,7 +48,6 @@ class BcFrostUiTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var open by mutableStateOf(true)
     private var tint by mutableStateOf(Color.Magenta)
-    private var sheetHeight by mutableStateOf(200.dp)
     private var frostable by mutableStateOf(true)
     private lateinit var frost: BcFrost
 
@@ -62,7 +63,7 @@ class BcFrostUiTest {
                     modifier = Modifier.align(Alignment.BottomCenter),
                     frost = if (frostable) frost else null
                 ) {
-                    Box(Modifier.height(sheetHeight))
+                    Box(Modifier.height(200.dp))
                 }
             }
         }
@@ -81,21 +82,39 @@ class BcFrostUiTest {
 
     @Test
     fun `tant que Brume reste immobile, le flou d'une feuille n'est pas recalculé à chaque dessin`() {
-        show()
+        var sheetAlpha by mutableFloatStateOf(1f)
+        compose.setContent {
+            BcTheme {
+                frost = rememberBcFrost()
+                val glass = rememberGlass(frost)
+                Box(Modifier.fillMaxSize()) {
+                    Canvas(Modifier.fillMaxSize().frostSource(frost)) { drawRect(tint) }
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(200.dp)
+                            .glass(glass) { sheetAlpha }
+                    )
+                }
+            }
+        }
         compose.waitForIdle()
-        val before = frost.blurRecordings
-        assertThat(before).isGreaterThan(0)
+        val beforeSource = frost.recordings
+        val beforeBlur = frost.blurRecordings
+        assertThat(beforeBlur).isGreaterThan(0)
 
-        sheetHeight = 240.dp
+        sheetAlpha = REDRAW_ALPHA
         compose.waitForIdle()
 
-        assertThat(frost.blurRecordings).isEqualTo(before)
+        assertThat(frost.recordings).isEqualTo(beforeSource)
+        assertThat(frost.blurRecordings).isEqualTo(beforeBlur)
 
         tint = Color.Cyan
-        sheetHeight = 220.dp
+        sheetAlpha = SECOND_REDRAW_ALPHA
         compose.waitForIdle()
 
-        assertThat(frost.blurRecordings).isGreaterThan(before)
+        assertThat(frost.blurRecordings).isGreaterThan(beforeBlur)
     }
 
     @Test
@@ -229,5 +248,7 @@ class BcFrostUiTest {
         const val BAND = "band"
         const val FAR = 0.3f
         const val CLOSE = 0.02f
+        const val REDRAW_ALPHA = 0.8f
+        const val SECOND_REDRAW_ALPHA = 0.6f
     }
 }
