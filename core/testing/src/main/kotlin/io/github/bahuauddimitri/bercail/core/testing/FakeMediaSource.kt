@@ -40,17 +40,6 @@ class FakeMediaSource(
     /** Net remote volume steps asked by the screen during tests. */
     var volumeSteps: Int = 0
 
-    private data class Playback(
-        val playlist: List<MediaContent>,
-        val index: Int,
-        val playing: Boolean,
-        val position: Duration
-    ) {
-        val content: MediaContent? get() = playlist.getOrNull(index)
-
-        fun moved(step: Int) = copy(index = (index + step).mod(playlist.size), position = Duration.ZERO, playing = true)
-    }
-
     private val playback = MutableStateFlow(Playback(playlist, index = 0, playing = playing, position = position))
 
     override val state: Flow<MediaState> = playback
@@ -67,7 +56,7 @@ class FakeMediaSource(
                 launch {
                     while (true) {
                         delay(1.seconds)
-                        tick()
+                        playback.tick()
                     }
                 }
             }
@@ -75,15 +64,15 @@ class FakeMediaSource(
         }
     }
 
-    override fun play() = whenLoaded { it.copy(playing = true) }
+    override fun play() = playback.whenLoaded { it.copy(playing = true) }
 
-    override fun pause() = whenLoaded { it.copy(playing = false) }
+    override fun pause() = playback.whenLoaded { it.copy(playing = false) }
 
-    override fun next() = whenLoaded { it.moved(1) }
+    override fun next() = playback.whenLoaded { it.moved(1) }
 
-    override fun previous() = whenLoaded { it.moved(-1) }
+    override fun previous() = playback.whenLoaded { it.moved(-1) }
 
-    override fun seekTo(position: Duration) = whenLoaded { it.copy(position = position) }
+    override fun seekTo(position: Duration) = playback.whenLoaded { it.copy(position = position) }
 
     override fun volumeUp() {
         volumeSteps++
@@ -112,16 +101,27 @@ class FakeMediaSource(
     /** A media app starts playing [playlist]. */
     fun load(playlist: List<MediaContent>) =
         playback.update { Playback(playlist, index = 0, playing = true, position = Duration.ZERO) }
-
-    private fun tick() = whenLoaded { now ->
-        val content = now.content
-        when {
-            !now.playing || content == null -> now
-            now.position + 1.seconds >= content.duration -> now.moved(1)
-            else -> now.copy(position = now.position + 1.seconds)
-        }
-    }
-
-    private fun whenLoaded(transform: (Playback) -> Playback) =
-        playback.update { if (it.content == null) it else transform(it) }
 }
+
+private data class Playback(
+    val playlist: List<MediaContent>,
+    val index: Int,
+    val playing: Boolean,
+    val position: Duration
+) {
+    val content: MediaContent? get() = playlist.getOrNull(index)
+
+    fun moved(step: Int) = copy(index = (index + step).mod(playlist.size), position = Duration.ZERO, playing = true)
+}
+
+private fun MutableStateFlow<Playback>.tick() = whenLoaded { now ->
+    val content = now.content
+    when {
+        !now.playing || content == null -> now
+        now.position + 1.seconds >= content.duration -> now.moved(1)
+        else -> now.copy(position = now.position + 1.seconds)
+    }
+}
+
+private fun MutableStateFlow<Playback>.whenLoaded(transform: (Playback) -> Playback) =
+    update { if (it.content == null) it else transform(it) }

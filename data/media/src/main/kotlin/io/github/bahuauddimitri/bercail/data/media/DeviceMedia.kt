@@ -3,6 +3,7 @@ package io.github.bahuauddimitri.bercail.data.media
 import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -92,7 +93,7 @@ class DeviceMedia internal constructor(
     override val state: Flow<MediaState> = access.granted
         .map { Access.Notifications in it }
         .distinctUntilChanged()
-        .flatMapLatest { allowed -> if (allowed) sessions() else flowOf(emptyList()) }
+        .flatMapLatest { allowed -> if (allowed) android.activeSessions(listener) else flowOf(emptyList()) }
         .map { heard -> withContext(background) { chosenAmong(heard) } }
         .onCompletion {
             shown.value = null
@@ -113,19 +114,19 @@ class DeviceMedia internal constructor(
         }
         .distinctUntilChanged()
 
-    override fun play() = press { play() }
+    override fun play() = shown.press(buttons) { play() }
 
-    override fun pause() = press { pause() }
+    override fun pause() = shown.press(buttons) { pause() }
 
-    override fun next() = press { next() }
+    override fun next() = shown.press(buttons) { next() }
 
-    override fun previous() = press { previous() }
+    override fun previous() = shown.press(buttons) { previous() }
 
-    override fun seekTo(position: Duration) = press { seekTo(position.inWholeMilliseconds) }
+    override fun seekTo(position: Duration) = shown.press(buttons) { seekTo(position.inWholeMilliseconds) }
 
-    override fun volumeUp() = press { volumeUp() }
+    override fun volumeUp() = shown.press(buttons) { volumeUp() }
 
-    override fun volumeDown() = press { volumeDown() }
+    override fun volumeDown() = shown.press(buttons) { volumeDown() }
 
     override fun openApp(from: SourceBounds?) {
         shown.value?.session?.let { context.show(it, from) }
@@ -139,31 +140,6 @@ class DeviceMedia internal constructor(
         }
     }
 
-    private fun press(button: MediaButtons.() -> Unit) {
-        shown.value?.let { buttons(it.session).button() }
-    }
-
-    /**
-     * Every session of the phone, in Android's order (the one that played last first), told again each time a
-     * session comes, goes or changes. Nothing stays registered once nobody listens.
-     */
-    private fun sessions(): Flow<List<Heard>> = callbackFlow {
-        val main = Handler(Looper.getMainLooper())
-        val followed = Followed(main) { trySend(it) }
-        val changes = MediaSessionManager.OnActiveSessionsChangedListener { followed.follow(it.orEmpty()) }
-        try {
-            android.addOnActiveSessionsChangedListener(changes, listener, main)
-            followed.follow(android.getActiveSessions(listener))
-        } catch (_: SecurityException) {
-            // The user took the access back since Bercail last looked.
-            trySend(emptyList())
-        }
-        awaitClose {
-            android.removeOnActiveSessionsChangedListener(changes)
-            followed.follow(emptyList())
-        }
-    }.conflate()
-
     /** The session to show, by the rule of the domain. */
     private fun chosenAmong(heard: List<Heard>): MediaState {
         reader.keepOnly(heard)
@@ -173,6 +149,34 @@ class DeviceMedia internal constructor(
         return chosen
     }
 }
+
+private fun MutableStateFlow<Heard?>.press(
+    buttons: (MediaController) -> MediaButtons,
+    action: MediaButtons.() -> Unit
+) {
+    value?.let { buttons(it.session).action() }
+}
+
+/**
+ * Every session of the phone, in Android's order (the one that played last first), told again each time a
+ * session comes, goes or changes. Nothing stays registered once nobody listens.
+ */
+private fun MediaSessionManager.activeSessions(listener: ComponentName): Flow<List<Heard>> = callbackFlow {
+    val main = Handler(Looper.getMainLooper())
+    val followed = Followed(main) { trySend(it) }
+    val changes = MediaSessionManager.OnActiveSessionsChangedListener { followed.follow(it.orEmpty()) }
+    try {
+        addOnActiveSessionsChangedListener(changes, listener, main)
+        followed.follow(getActiveSessions(listener))
+    } catch (_: SecurityException) {
+        // The user took the access back since Bercail last looked.
+        trySend(emptyList())
+    }
+    awaitClose {
+        removeOnActiveSessionsChangedListener(changes)
+        followed.follow(emptyList())
+    }
+}.conflate()
 
 /**
  * Shows what [session] plays in its own app: by the way the app itself offers (its player, its video), otherwise
