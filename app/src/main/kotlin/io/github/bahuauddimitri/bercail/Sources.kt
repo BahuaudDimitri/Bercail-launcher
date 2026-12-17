@@ -7,6 +7,7 @@ import io.github.bahuauddimitri.bercail.core.domain.agenda.AgendaSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppsSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.Phone
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionLink
+import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionNap
 import io.github.bahuauddimitri.bercail.core.domain.companion.ScreenRotation
 import io.github.bahuauddimitri.bercail.core.domain.home.HomeSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAppsSource
@@ -22,7 +23,9 @@ import io.github.bahuauddimitri.bercail.data.agenda.DeviceAgenda
 import io.github.bahuauddimitri.bercail.data.apps.DeviceApps
 import io.github.bahuauddimitri.bercail.data.apps.DevicePhone
 import io.github.bahuauddimitri.bercail.data.companion.BluetoothCompanion
+import io.github.bahuauddimitri.bercail.data.companion.DeviceDeskPosture
 import io.github.bahuauddimitri.bercail.data.companion.DeviceRotation
+import io.github.bahuauddimitri.bercail.data.companion.DeviceScreenTimeout
 import io.github.bahuauddimitri.bercail.data.media.DeviceMedia
 import io.github.bahuauddimitri.bercail.data.media.DeviceMediaApps
 import io.github.bahuauddimitri.bercail.data.media.NotificationSignals
@@ -134,6 +137,9 @@ class Sources(
 
     /** Android's automatic rotation, which the companion needs: followed only while the settings show it. */
     val rotation: ScreenRotation = DeviceRotation(context)
+
+    /** The quick nap: the screen timeout shortened on the home screen, charging and on its side. */
+    val nap = CompanionNap(settings, DeviceDeskPosture(context), DeviceScreenTimeout(context))
 
     private val updateParts = update ?: UpdateParts.onPhone(context, background)
 

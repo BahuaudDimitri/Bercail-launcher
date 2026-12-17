@@ -38,6 +38,7 @@ import io.github.bahuauddimitri.bercail.feature.search.SearchList
 import io.github.bahuauddimitri.bercail.feature.search.SearchViewModel
 import io.github.bahuauddimitri.bercail.feature.settings.SettingsRoute
 import io.github.bahuauddimitri.bercail.feature.settings.SettingsViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** The home screen of the phone: the home with its search in the drawer, and the settings over it. */
@@ -59,6 +60,11 @@ class MainActivity : ComponentActivity() {
         setContent { BcTheme { Screen() } }
         // Each time the home screen shows, Bercail may look for its own update; it stops as soon as it is hidden.
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { sources.updater.onHomeShown() } }
+        // On the home screen, charging and on its side, the screen goes after 15 s so that the companion comes;
+        // hidden (the screen saver hides it), the user's own delay is back.
+        lifecycleScope.launch(Dispatchers.IO) {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { sources.nap.whileHomeShown() }
+        }
     }
 
     /** The home screen comes back: the user may have changed, in the phone settings, what Bercail may read. */

@@ -96,4 +96,23 @@ class CompanionSettingsUiTest {
                 "sans elle, Bercail ne sait pas que le téléphone est sur le côté"
         ).performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun `compagnon activé, la veille rapide offre « Autoriser », qui ouvre la page d'Android`() {
+        world.settings.change { it.copy(companionEnabled = true) }
+        world.access.refuse(Access.SystemSettings)
+        show()
+        compose.onNodeWithText("Veille rapide sur le côté").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("Autoriser").performScrollTo().performClick()
+
+        assertThat(asked).containsExactly(Access.SystemSettings)
+    }
+
+    @Test
+    fun `compagnon désactivé, la veille rapide n'est pas proposée`() {
+        show()
+
+        compose.onNodeWithText("Veille rapide sur le côté").assertDoesNotExist()
+    }
 }

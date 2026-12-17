@@ -249,8 +249,8 @@ private fun UpdateRow(line: UpdateLine, onProceed: () -> Unit) {
 }
 
 /**
- * The companion of the desk: off by default. Once on, the row below says what it still needs, Bluetooth or the
- * automatic rotation, and asks for Bluetooth like the other sources.
+ * The companion of the desk: off by default. Once on, the rows below say what it still needs, Bluetooth or the
+ * automatic rotation, and the right to shorten the screen timeout for the quick nap, asked like the other sources.
  */
 @Composable
 private fun CompanionRows(state: SettingsUiState, onEnabled: (Boolean) -> Unit, access: AccessLinks) {
@@ -261,7 +261,10 @@ private fun CompanionRows(state: SettingsUiState, onEnabled: (Boolean) -> Unit, 
         subtitle = "Pendant l'écran de veille, montre ce que fait Claude sur ton ordinateur",
         trailing = { BcSwitch(enabled, onEnabled, contentDescription = COMPANION) }
     )
-    if (enabled) SourceRow(state.companion, Access.Bluetooth, access)
+    if (enabled) {
+        SourceRow(state.companion, Access.Bluetooth, access)
+        SourceRow(state.nap, Access.SystemSettings, access)
+    }
 }
 
 private const val COMPANION = "Compagnon de bureau"

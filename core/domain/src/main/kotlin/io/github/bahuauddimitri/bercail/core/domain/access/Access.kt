@@ -7,8 +7,9 @@ import kotlinx.coroutines.flow.Flow
  * [Notifications] is what Android calls "notification access": the only way to know what the media apps play.
  * [Messages] is the right Beeper gives to read the conversations it keeps, and to answer in them.
  * [Bluetooth] is what Android calls "nearby devices": the companion needs it to hear the PC.
+ * [SystemSettings] is "modify system settings", given on a page of its own: the quick nap changes the screen timeout.
  */
-enum class Access { Calendar, Location, Notifications, Messages, Bluetooth }
+enum class Access { Calendar, Location, Notifications, Messages, Bluetooth, SystemSettings }
 
 interface AccessSource {
     /** What the user has agreed to so far. It changes when they agree, or change their mind in Android's settings. */

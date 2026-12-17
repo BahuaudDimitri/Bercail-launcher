@@ -17,6 +17,7 @@ import io.github.bahuauddimitri.bercail.core.domain.apps.dockOf
 import io.github.bahuauddimitri.bercail.core.domain.apps.iconPackShown
 import io.github.bahuauddimitri.bercail.core.domain.companion.ScreenRotation
 import io.github.bahuauddimitri.bercail.core.domain.companion.companionSourceLine
+import io.github.bahuauddimitri.bercail.core.domain.companion.napSourceLine
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAppsSource
 import io.github.bahuauddimitri.bercail.core.domain.media.mainMediaApp
 import io.github.bahuauddimitri.bercail.core.domain.messages.Conversation
@@ -68,8 +69,14 @@ data class SettingsUiState(
     val bluetoothAllowed: Boolean = false,
 
     /** Whether Android turns the screen with the phone, which the companion needs to know it lies on its side. */
-    val autoRotate: Boolean = true
+    val autoRotate: Boolean = true,
+
+    /** Whether Bercail may change the screen timeout, for the quick nap. */
+    val napAllowed: Boolean = false
 ) {
+    /** The quick nap, as its row says once the companion is turned on. */
+    val nap: SourceLine get() = napSourceLine(napAllowed)
+
     /** What the companion still needs, as its row says once it is turned on. */
     val companion: SourceLine get() = companionSourceLine(bluetoothAllowed, autoRotate)
 
@@ -166,7 +173,8 @@ class SettingsViewModel(
                 weather = weatherSourceLine(Access.Location in granted, current.weatherCity?.name),
                 locationAllowed = Access.Location in granted,
                 media = mediaSourceLine(allowed = Access.Notifications in granted),
-                bluetoothAllowed = Access.Bluetooth in granted
+                bluetoothAllowed = Access.Bluetooth in granted,
+                napAllowed = Access.SystemSettings in granted
             )
         }.combine(rotation.automatic) { shown, automatic -> shown.copy(autoRotate = automatic) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SettingsUiState())
