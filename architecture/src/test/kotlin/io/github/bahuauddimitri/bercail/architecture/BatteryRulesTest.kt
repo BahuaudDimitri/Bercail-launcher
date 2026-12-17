@@ -48,6 +48,17 @@ class BatteryRulesTest {
     }
 
     @Test
+    fun `seul le compagnon touche au Bluetooth`() {
+        // It listens only while its screen saver shows: the one exception to "everything stops when the home
+        // screen is hidden", written in CLAUDE.md and docs/handoff.md.
+        val bluetooth = codeUsing("android.bluetooth")
+        assertThat(bluetooth.filterNot { it.startsWith("data/companion/") }).isEmpty()
+        assertThat(manifestsDeclaring("android.permission.BLUETOOTH")).containsExactly(
+            "data/companion/src/main/AndroidManifest.xml"
+        )
+    }
+
+    @Test
     fun `la version publiée ne parle au réseau qu'en https`() {
         assertThat(codeUsing("\"http://")).isEmpty()
         assertThat(manifestsDeclaring("usesCleartextTraffic", "networkSecurityConfig")).isEmpty()

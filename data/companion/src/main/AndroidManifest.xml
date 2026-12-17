@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The companion listens to the paired PC over Bluetooth, only while its screen saver shows. Android calls this
+         right "Nearby devices" and asks the user for it. Bercail never scans and never connects to anything. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+</manifest>
