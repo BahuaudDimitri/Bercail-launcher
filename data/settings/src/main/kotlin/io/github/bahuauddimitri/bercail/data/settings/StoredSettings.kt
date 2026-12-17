@@ -45,6 +45,7 @@ class StoredSettings(private val store: DataStore<Preferences>) : SettingsSource
             wanted.mainMediaApp?.let { saved[MAIN_MEDIA_APP] = it } ?: saved.remove(MAIN_MEDIA_APP)
             wanted.iconPack?.let { saved[ICON_PACK] = it } ?: saved.remove(ICON_PACK)
             saved[DOCK_ICONS] = wanted.dockIcons.entries.joinToString(SEPARATOR) { (app, icon) -> line(app, icon) }
+            saved[COMPANION_ENABLED] = wanted.companionEnabled
         }
     }
 
@@ -60,7 +61,8 @@ class StoredSettings(private val store: DataStore<Preferences>) : SettingsSource
             weatherCity = city(),
             mainMediaApp = this[MAIN_MEDIA_APP],
             iconPack = this[ICON_PACK],
-            dockIcons = this[DOCK_ICONS]?.toList().orEmpty().mapNotNull(::dockIcon).toMap()
+            dockIcons = this[DOCK_ICONS]?.toList().orEmpty().mapNotNull(::dockIcon).toMap(),
+            companionEnabled = this[COMPANION_ENABLED] ?: defaults.companionEnabled
         )
     }
 
@@ -118,6 +120,7 @@ class StoredSettings(private val store: DataStore<Preferences>) : SettingsSource
         val MAIN_MEDIA_APP = stringPreferencesKey("main_media_app")
         val ICON_PACK = stringPreferencesKey("icon_pack")
         val DOCK_ICONS = stringPreferencesKey("dock_icons")
+        val COMPANION_ENABLED = booleanPreferencesKey("companion_enabled")
 
         /** Between an app and its icon on their line: no id nor drawable name holds a tab. */
         const val FIELD = "\t"

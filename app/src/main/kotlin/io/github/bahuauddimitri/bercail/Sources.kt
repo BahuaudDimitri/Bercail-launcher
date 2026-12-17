@@ -7,6 +7,7 @@ import io.github.bahuauddimitri.bercail.core.domain.agenda.AgendaSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppsSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.Phone
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionLink
+import io.github.bahuauddimitri.bercail.core.domain.companion.ScreenRotation
 import io.github.bahuauddimitri.bercail.core.domain.home.HomeSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAppsSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaSource
@@ -21,6 +22,7 @@ import io.github.bahuauddimitri.bercail.data.agenda.DeviceAgenda
 import io.github.bahuauddimitri.bercail.data.apps.DeviceApps
 import io.github.bahuauddimitri.bercail.data.apps.DevicePhone
 import io.github.bahuauddimitri.bercail.data.companion.BluetoothCompanion
+import io.github.bahuauddimitri.bercail.data.companion.DeviceRotation
 import io.github.bahuauddimitri.bercail.data.media.DeviceMedia
 import io.github.bahuauddimitri.bercail.data.media.DeviceMediaApps
 import io.github.bahuauddimitri.bercail.data.media.NotificationSignals
@@ -130,6 +132,9 @@ class Sources(
     /** The PC on the desk, listened to over Bluetooth only while the companion's screen saver shows. */
     val companion: CompanionLink = companion ?: BluetoothCompanion(context)
 
+    /** Android's automatic rotation, which the companion needs: followed only while the settings show it. */
+    val rotation: ScreenRotation = DeviceRotation(context)
+
     private val updateParts = update ?: UpdateParts.onPhone(context, background)
 
     /** Bercail updating itself as the home screen comes and goes. */
@@ -152,7 +157,7 @@ class Sources(
     fun searchViewModel() = SearchViewModel(apps, phone, clock, agenda, messages, waiting.home, settings, updater)
 
     fun settingsViewModel() =
-        SettingsViewModel(settings, apps, phone, updater, access, OpenMeteoCities(), mediaApps, messages)
+        SettingsViewModel(settings, apps, phone, updater, access, OpenMeteoCities(), mediaApps, messages, rotation)
 
     /** The home screen just went away: a version that is ready may take over. */
     fun onHomeHidden() {

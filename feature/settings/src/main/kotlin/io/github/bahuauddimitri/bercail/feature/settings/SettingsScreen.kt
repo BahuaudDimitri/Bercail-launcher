@@ -16,6 +16,7 @@ import io.github.bahuauddimitri.bercail.core.designsystem.component.BcRowEmphasi
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcSectionLabel
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcSegmented
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcSettingRow
+import io.github.bahuauddimitri.bercail.core.designsystem.component.BcSwitch
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcText
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextColor
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextStyle
@@ -189,6 +190,7 @@ fun SettingsScreen(
                 )
             }
         )
+        CompanionRows(state, actions::onCompanionEnabled, access)
         BcSectionLabel("Mise à jour")
         UpdateRow(state.update, actions::onUpdateTouched)
         BcSectionLabel("Android")
@@ -245,6 +247,24 @@ private fun UpdateRow(line: UpdateLine, onProceed: () -> Unit) {
         }
     )
 }
+
+/**
+ * The companion of the desk: off by default. Once on, the row below says what it still needs, Bluetooth or the
+ * automatic rotation, and asks for Bluetooth like the other sources.
+ */
+@Composable
+private fun CompanionRows(state: SettingsUiState, onEnabled: (Boolean) -> Unit, access: AccessLinks) {
+    val enabled = state.settings.companionEnabled
+    BcSectionLabel("Compagnon")
+    BcSettingRow(
+        title = COMPANION,
+        subtitle = "Pendant l'écran de veille, montre ce que fait Claude sur ton ordinateur",
+        trailing = { BcSwitch(enabled, onEnabled, contentDescription = COMPANION) }
+    )
+    if (enabled) SourceRow(state.companion, Access.Bluetooth, access)
+}
+
+private const val COMPANION = "Compagnon de bureau"
 
 /** What plays: the access Android asks for, and the media app the « Écouter » sheet shows first. */
 @Composable

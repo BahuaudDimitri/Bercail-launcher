@@ -23,7 +23,9 @@ data class Settings(
     /** The icon pack the dock draws its apps with, by its package; nothing for « Aucun », the dock's own glyphs. */
     val iconPack: String? = null,
     /** The icon chosen for some apps of the dock, by their id; the others keep « Icône du pack ». */
-    val dockIcons: Map<String, DockIcon> = emptyMap()
+    val dockIcons: Map<String, DockIcon> = emptyMap(),
+    /** Whether the screen saver listens to the PC; off until the user turns it on. */
+    val companionEnabled: Boolean = false
 ) {
     /** The icon the app is drawn with in the dock: the one chosen, or « Icône du pack ». */
     fun dockIconOf(appId: String): DockIcon = dockIcons[appId] ?: DockIcon.FromPack

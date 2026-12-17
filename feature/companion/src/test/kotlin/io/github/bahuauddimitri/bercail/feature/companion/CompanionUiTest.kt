@@ -12,10 +12,12 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
+import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
 import io.github.bahuauddimitri.bercail.core.testing.FakeCompanionLink
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,10 +37,11 @@ class CompanionUiTest {
     val compose = createComposeRule()
 
     private val link = FakeCompanionLink()
+    private val enabled = MutableStateFlow(true)
 
     @Test
     fun `l'écran de veille reste noir sans message reçu, mais écoute`() {
-        compose.setContent { BcTheme { CompanionRoute(link) } }
+        compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
 
         compose.onNodeWithText("travaille").assertDoesNotExist()
         compose.onNodeWithText("t'attend").assertDoesNotExist()
@@ -47,7 +50,7 @@ class CompanionUiTest {
 
     @Test
     fun `le message « wait » du PC affiche « t'attend » et le nom du dossier`() {
-        compose.setContent { BcTheme { CompanionRoute(link) } }
+        compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
         compose.waitForIdle()
 
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"wait"}""")
@@ -58,7 +61,7 @@ class CompanionUiTest {
 
     @Test
     fun `le message « work » du PC affiche « travaille »`() {
-        compose.setContent { BcTheme { CompanionRoute(link) } }
+        compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
         compose.waitForIdle()
 
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
@@ -69,7 +72,7 @@ class CompanionUiTest {
     @Test
     @Config(qualifiers = "port")
     fun `debout, rien ne s'affiche et rien n'écoute`() {
-        compose.setContent { BcTheme { CompanionRoute(link) } }
+        compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
         compose.waitForIdle()
 
         assertThat(link.listening).isFalse()
@@ -78,7 +81,7 @@ class CompanionUiTest {
     @Test
     fun `la fin du rêve ferme l'écoute`() {
         var dreaming by mutableStateOf(true)
-        compose.setContent { BcTheme { if (dreaming) CompanionRoute(link) } }
+        compose.setContent { BcTheme { if (dreaming) CompanionRoute(link, enabled) } }
         compose.waitForIdle()
         assertThat(link.listening).isTrue()
 
@@ -92,7 +95,7 @@ class CompanionUiTest {
     fun `l'écran de veille arrêté ferme l'écoute, et elle rouvre s'il repart`() {
         val dream = DreamLifecycle()
         compose.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides dream) { BcTheme { CompanionRoute(link) } }
+            CompositionLocalProvider(LocalLifecycleOwner provides dream) { BcTheme { CompanionRoute(link, enabled) } }
         }
         compose.runOnIdle { dream.registry.currentState = Lifecycle.State.RESUMED }
         compose.waitForIdle()
@@ -109,11 +112,36 @@ class CompanionUiTest {
 
     @Test
     fun `sans autorisation, l'écran dit « Bluetooth non autorisé »`() {
-        compose.setContent { BcTheme { CompanionRoute(link) } }
+        compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
         compose.waitForIdle()
 
         link.refuse()
 
         compose.onNodeWithText("Bluetooth non autorisé").assertExists()
+    }
+
+    @Test
+    fun `compagnon désactivé dans les réglages, rien n'écoute et l'écran de veille se ferme`() {
+        enabled.value = false
+        var closed = 0
+        compose.setContent { BcTheme { CompanionRoute(link, enabled, onDisabled = { closed++ }) } }
+        compose.waitForIdle()
+
+        assertThat(link.listening).isFalse()
+        assertThat(closed).isEqualTo(1)
+    }
+
+    @Test
+    fun `désactiver le compagnon pendant l'écran de veille ferme l'écoute et l'écran de veille`() {
+        var closed = 0
+        compose.setContent { BcTheme { CompanionRoute(link, enabled, onDisabled = { closed++ }) } }
+        compose.waitForIdle()
+        assertThat(link.listening).isTrue()
+
+        enabled.value = false
+        compose.waitForIdle()
+
+        assertThat(link.listening).isFalse()
+        assertThat(closed).isEqualTo(1)
     }
 }

@@ -12,6 +12,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
 import io.github.bahuauddimitri.bercail.feature.companion.CompanionRoute
+import kotlinx.coroutines.flow.map
 
 /**
  * The companion of the desk: Android's screen saver, which Android alone starts, while the phone charges. The
@@ -42,8 +43,14 @@ class CompanionDream :
         window.setBackgroundDrawableResource(android.R.color.black)
         window.decorView.setViewTreeLifecycleOwner(this)
         window.decorView.setViewTreeSavedStateRegistryOwner(this)
-        val link = (application as BercailApplication).sources.companion
-        setContentView(ComposeView(this).apply { setContent { BcTheme { CompanionRoute(link) } } })
+        val sources = (application as BercailApplication).sources
+        val enabled = sources.settings.settings.map { it.companionEnabled }
+        // Turned off in the settings, the companion gives the screen back to Android at once.
+        setContentView(
+            ComposeView(this).apply {
+                setContent { BcTheme { CompanionRoute(sources.companion, enabled, onDisabled = ::finish) } }
+            }
+        )
     }
 
     override fun onDreamingStarted() {

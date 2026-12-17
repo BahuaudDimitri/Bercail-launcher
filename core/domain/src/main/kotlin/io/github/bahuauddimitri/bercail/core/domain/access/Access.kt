@@ -6,8 +6,9 @@ import kotlinx.coroutines.flow.Flow
  * What Bercail reads on the phone only once the user has agreed, on the screen Android shows for it.
  * [Notifications] is what Android calls "notification access": the only way to know what the media apps play.
  * [Messages] is the right Beeper gives to read the conversations it keeps, and to answer in them.
+ * [Bluetooth] is what Android calls "nearby devices": the companion needs it to hear the PC.
  */
-enum class Access { Calendar, Location, Notifications, Messages }
+enum class Access { Calendar, Location, Notifications, Messages, Bluetooth }
 
 interface AccessSource {
     /** What the user has agreed to so far. It changes when they agree, or change their mind in Android's settings. */

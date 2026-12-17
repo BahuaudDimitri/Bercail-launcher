@@ -128,4 +128,34 @@ class CompanionScreenTest {
         )
         dream.cancel()
     }
+
+    @Test
+    fun `compagnon désactivé dans les réglages, l'écran reste noir et rien n'écoute, même sur le côté`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val enabled = MutableStateFlow(false)
+            val shown = mutableListOf<CompanionScreen>()
+            val dream = launch { link.screen(sideways, enabled).collect(shown::add) }
+
+            assertThat(shown).isEqualTo(listOf<CompanionScreen>(CompanionScreen.Dark))
+            assertThat(link.listening).isFalse()
+            dream.cancel()
+        }
+
+    @Test
+    fun `activer le compagnon ouvre l'écoute, le désactiver la ferme et rend l'écran noir`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val enabled = MutableStateFlow(false)
+            val shown = mutableListOf<CompanionScreen>()
+            val dream = launch { link.screen(sideways, enabled).collect(shown::add) }
+
+            enabled.value = true
+            assertThat(link.listening).isTrue()
+            link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+            assertThat(shown.last()).isEqualTo(CompanionScreen.Lit("travaille", "bercail"))
+
+            enabled.value = false
+            assertThat(link.listening).isFalse()
+            assertThat(shown.last()).isEqualTo(CompanionScreen.Dark)
+            dream.cancel()
+        }
 }

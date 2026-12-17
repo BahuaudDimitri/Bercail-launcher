@@ -2,6 +2,7 @@ package io.github.bahuauddimitri.bercail.core.domain.companion
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -45,6 +46,10 @@ fun CompanionLink.screen(sideways: Flow<Boolean>): Flow<CompanionScreen> =
             flowOf(CompanionScreen.Dark)
         }
     }.distinctUntilChanged()
+
+/** The same, but only while the companion is turned on in the settings ([enabled]); off, the screen stays dark. */
+fun CompanionLink.screen(sideways: Flow<Boolean>, enabled: Flow<Boolean>): Flow<CompanionScreen> =
+    screen(combine(sideways, enabled, Boolean::and))
 
 private fun after(shown: CompanionScreen, event: LinkEvent): CompanionScreen = when (event) {
     LinkEvent.NotAllowed -> NOT_ALLOWED

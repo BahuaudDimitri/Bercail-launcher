@@ -26,6 +26,7 @@ internal val Access.permissions: List<String>
         Access.Location -> listOf(Manifest.permission.ACCESS_COARSE_LOCATION)
         Access.Notifications -> emptyList()
         Access.Messages -> BeeperAccess.permissions
+        Access.Bluetooth -> listOf(Manifest.permission.BLUETOOTH_CONNECT)
     }
 
 /**
