@@ -54,6 +54,7 @@ class CompanionDream :
                             sources.companion,
                             enabled,
                             showListening = SHOWS_COMPANION_LISTENING,
+                            minutes = sources.clock.minutes,
                             onDisabled = ::finish
                         )
                     }

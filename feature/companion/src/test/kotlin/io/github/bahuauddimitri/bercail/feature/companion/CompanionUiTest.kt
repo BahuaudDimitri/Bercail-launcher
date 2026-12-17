@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
@@ -165,5 +166,35 @@ class CompanionUiTest {
         link.open()
 
         compose.onNodeWithTag(LISTENING_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `chaque état du PC a son visage, au-dessus du mot et du dossier`() {
+        compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
+        compose.waitForIdle()
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+        compose.onNodeWithContentDescription("Le compagnon travaille").assertExists()
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"wait"}""")
+        compose.onNodeWithContentDescription("Le compagnon attend une réponse").assertExists()
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+        compose.onNodeWithContentDescription("Le compagnon a fini").assertExists()
+        compose.onNodeWithText("a fini").assertExists()
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"fail"}""")
+        compose.onNodeWithContentDescription("Le compagnon signale un échec").assertExists()
+    }
+
+    @Test
+    fun `sans autorisation Bluetooth, des mots, pas de visage`() {
+        compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
+        compose.waitForIdle()
+
+        link.refuse()
+
+        compose.onNodeWithText("Bluetooth non autorisé").assertExists()
+        compose.onNodeWithContentDescription("Le compagnon travaille").assertDoesNotExist()
     }
 }
