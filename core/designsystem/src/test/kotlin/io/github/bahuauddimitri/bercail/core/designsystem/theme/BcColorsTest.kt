@@ -29,6 +29,12 @@ class BcColorsTest {
     }
 
     @Test
+    fun `le fond de l'écran de veille est noir pur, pour que l'écran OLED éteigne ses pixels`() {
+        assertThat(BcColors.screenSaver).isEqualTo(Color.Black)
+        assertThat(BcColors.backgrounds.contains(BcColors.screenSaver)).isEqualTo(true)
+    }
+
+    @Test
     fun `chaque pastel se distingue du fond`() {
         BcColors.pastels.forEach { pastel ->
             assertThat(contrastRatio(pastel, BcColors.base)).isGreaterThanOrEqualTo(WCAG_SHAPE)

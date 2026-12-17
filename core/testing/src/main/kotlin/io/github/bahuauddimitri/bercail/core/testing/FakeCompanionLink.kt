@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.flow
 
 /** A PC played by hand: the tests send its lines, and see whether the phone is listening. */
 class FakeCompanionLink : CompanionLink {
-    private val events = MutableSharedFlow<LinkEvent>()
+    private val events = MutableSharedFlow<LinkEvent>(extraBufferCapacity = BUFFER)
 
     /** True while someone listens, as the real link keeps its Bluetooth socket open. */
     var listening = false
@@ -24,8 +24,17 @@ class FakeCompanionLink : CompanionLink {
         }
     }
 
-    suspend fun send(line: String) = events.emit(LinkEvent.Line(line))
+    /** Never waits for the listener, so a test on the main thread can send while the screen collects there. */
+    fun send(line: String) {
+        events.tryEmit(LinkEvent.Line(line))
+    }
 
     /** Android says Bercail may not use Bluetooth. */
-    suspend fun refuse() = events.emit(LinkEvent.NotAllowed)
+    fun refuse() {
+        events.tryEmit(LinkEvent.NotAllowed)
+    }
+
+    private companion object {
+        const val BUFFER = 16
+    }
 }
