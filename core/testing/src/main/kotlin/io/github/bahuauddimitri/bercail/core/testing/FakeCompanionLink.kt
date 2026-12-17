@@ -29,6 +29,11 @@ class FakeCompanionLink : CompanionLink {
         events.tryEmit(LinkEvent.Line(line))
     }
 
+    /** The Bluetooth socket is open: the PC may come. */
+    fun open() {
+        events.tryEmit(LinkEvent.Listening)
+    }
+
     /** Android says Bercail may not use Bluetooth. */
     fun refuse() {
         events.tryEmit(LinkEvent.NotAllowed)

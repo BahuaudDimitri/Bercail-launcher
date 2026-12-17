@@ -48,7 +48,16 @@ class CompanionDream :
         // Turned off in the settings, the companion gives the screen back to Android at once.
         setContentView(
             ComposeView(this).apply {
-                setContent { BcTheme { CompanionRoute(sources.companion, enabled, onDisabled = ::finish) } }
+                setContent {
+                    BcTheme {
+                        CompanionRoute(
+                            sources.companion,
+                            enabled,
+                            showListening = SHOWS_COMPANION_LISTENING,
+                            onDisabled = ::finish
+                        )
+                    }
+                }
             }
         )
     }

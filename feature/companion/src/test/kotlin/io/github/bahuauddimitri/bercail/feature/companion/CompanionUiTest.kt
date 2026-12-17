@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -143,5 +144,26 @@ class CompanionUiTest {
 
         assertThat(link.listening).isFalse()
         assertThat(closed).isEqualTo(1)
+    }
+
+    @Test
+    fun `en version de mise au point, un point discret dit que la prise Bluetooth est ouverte`() {
+        compose.setContent { BcTheme { CompanionRoute(link, enabled, showListening = true) } }
+        compose.waitForIdle()
+        compose.onNodeWithTag(LISTENING_TAG).assertDoesNotExist()
+
+        link.open()
+
+        compose.onNodeWithTag(LISTENING_TAG).assertExists()
+    }
+
+    @Test
+    fun `en version publiée, la prise ouverte ne montre rien, noir pur`() {
+        compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
+        compose.waitForIdle()
+
+        link.open()
+
+        compose.onNodeWithTag(LISTENING_TAG).assertDoesNotExist()
     }
 }

@@ -55,7 +55,10 @@ class BluetoothCompanion(
         val client = AtomicReference<BluetoothSocket?>()
         // Not a child of the flow: a blocked accept() or read ignores cancellation, and only ends when awaitClose
         // closes its socket. The flow must not wait for it to finish.
-        if (server != null) launch(Job()) { serve(server, client) }
+        if (server != null) {
+            send(LinkEvent.Listening)
+            launch(Job()) { serve(server, client) }
+        }
         awaitClose {
             closeQuietly { server?.close() }
             closeQuietly { client.get()?.close() }

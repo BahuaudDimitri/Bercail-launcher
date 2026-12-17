@@ -8,8 +8,13 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.scan
 
-/** What the link with the PC hears: a line, or Android's answer that Bercail may not use Bluetooth. */
+/**
+ * What the link with the PC hears: its socket now open ([Listening]), a line, or Android's answer that Bercail may
+ * not use Bluetooth.
+ */
 sealed interface LinkEvent {
+    data object Listening : LinkEvent
+
     data class Line(val text: String) : LinkEvent
 
     data object NotAllowed : LinkEvent
@@ -23,9 +28,19 @@ interface CompanionLink {
     fun listen(): Flow<LinkEvent>
 }
 
-/** What the screen saver shows: nothing (pixels off), or a word with a line under it. */
+/**
+ * What the screen saver shows: nothing (pixels off), nothing while the PC may come ([Listening]), a session of the
+ * PC and what it does, or a word with a line under it.
+ */
 sealed interface CompanionScreen {
     data object Dark : CompanionScreen
+
+    data object Listening : CompanionScreen
+
+    /** A session on the PC, in the folder [name]. Never [CompanionState.Off], which is dark. */
+    data class Session(val state: CompanionState, val name: String) : CompanionScreen {
+        val word: String get() = state.word.orEmpty()
+    }
 
     data class Lit(val title: String, val detail: String) : CompanionScreen
 }
@@ -52,12 +67,16 @@ fun CompanionLink.screen(sideways: Flow<Boolean>, enabled: Flow<Boolean>): Flow<
     screen(combine(sideways, enabled, Boolean::and))
 
 private fun after(shown: CompanionScreen, event: LinkEvent): CompanionScreen = when (event) {
+    LinkEvent.Listening -> if (shown == CompanionScreen.Dark) CompanionScreen.Listening else shown
     LinkEvent.NotAllowed -> NOT_ALLOWED
     is LinkEvent.Line -> companionMessageOf(event.text)?.let(::screenOf) ?: shown
 }
 
-private fun screenOf(message: CompanionMessage): CompanionScreen =
-    message.state.word?.let { CompanionScreen.Lit(it, message.name) } ?: CompanionScreen.Dark
+/** A line came, so the link listens: « off » goes back to listening in the dark. */
+private fun screenOf(message: CompanionMessage): CompanionScreen = when (message.state) {
+    CompanionState.Off -> CompanionScreen.Listening
+    else -> CompanionScreen.Session(message.state, message.name)
+}
 
 private val NOT_ALLOWED = CompanionScreen.Lit(
     "Bluetooth non autorisé",

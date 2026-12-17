@@ -15,6 +15,7 @@ import assertk.assertions.isInstanceOf
 import assertk.assertions.isNull
 import io.github.bahuauddimitri.bercail.core.domain.companion.LinkEvent
 import java.io.IOException
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -44,10 +45,17 @@ class BluetoothCompanionUiTest {
         val line = """{"id":"3f9a0c1e","name":"été","state":"wait"}"""
 
         val heard = withTimeout(TIMEOUT_MS) {
-            link.listen().also { connectPcThenSend(line) }.first()
+            link.listen().also { connectPcThenSend(line) }.filterIsInstance<LinkEvent.Line>().first()
         }
 
         assertThat(heard).isEqualTo(LinkEvent.Line(line))
+    }
+
+    @Test
+    fun `une fois la prise ouverte, l'écoute le dit avant toute ligne`() = runBlocking<Unit> {
+        allow()
+
+        assertThat(withTimeout(TIMEOUT_MS) { link.listen().first() }).isEqualTo(LinkEvent.Listening)
     }
 
     @Test

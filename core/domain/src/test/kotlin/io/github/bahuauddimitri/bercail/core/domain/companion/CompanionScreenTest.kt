@@ -50,7 +50,7 @@ class CompanionScreenTest {
 
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
 
-        assertThat(shown.last()).isEqualTo(CompanionScreen.Lit("travaille", "bercail"))
+        assertThat(shown.last()).isEqualTo(CompanionScreen.Session(CompanionState.Work, "bercail"))
         dream.cancel()
     }
 
@@ -62,7 +62,7 @@ class CompanionScreenTest {
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"wait"}""")
 
-        assertThat(shown.last()).isEqualTo(CompanionScreen.Lit("t'attend", "bercail"))
+        assertThat(shown.last()).isEqualTo(CompanionScreen.Session(CompanionState.Wait, "bercail"))
         dream.cancel()
     }
 
@@ -74,7 +74,7 @@ class CompanionScreenTest {
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"wait"}""")
         link.send("bonjour")
 
-        assertThat(shown.last()).isEqualTo(CompanionScreen.Lit("t'attend", "bercail"))
+        assertThat(shown.last()).isEqualTo(CompanionScreen.Session(CompanionState.Wait, "bercail"))
         dream.cancel()
     }
 
@@ -86,7 +86,7 @@ class CompanionScreenTest {
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"off"}""")
 
-        assertThat(shown.last()).isEqualTo(CompanionScreen.Dark)
+        assertThat(shown.last()).isEqualTo(CompanionScreen.Listening)
         dream.cancel()
     }
 
@@ -151,11 +151,28 @@ class CompanionScreenTest {
             enabled.value = true
             assertThat(link.listening).isTrue()
             link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
-            assertThat(shown.last()).isEqualTo(CompanionScreen.Lit("travaille", "bercail"))
+            assertThat(shown.last()).isEqualTo(CompanionScreen.Session(CompanionState.Work, "bercail"))
 
             enabled.value = false
             assertThat(link.listening).isFalse()
             assertThat(shown.last()).isEqualTo(CompanionScreen.Dark)
             dream.cancel()
         }
+
+    @Test
+    fun `la prise ouverte, l'écran reste noir mais sait qu'il écoute`() = runTest(UnconfinedTestDispatcher()) {
+        val shown = mutableListOf<CompanionScreen>()
+        val dream = launch { link.screen(sideways).collect(shown::add) }
+
+        link.open()
+
+        assertThat(shown.last()).isEqualTo(CompanionScreen.Listening)
+        dream.cancel()
+    }
+
+    @Test
+    fun `chaque état garde son mot, « a fini » et « a échoué »`() {
+        assertThat(CompanionScreen.Session(CompanionState.Done, "api").word).isEqualTo("a fini")
+        assertThat(CompanionScreen.Session(CompanionState.Fail, "api").word).isEqualTo("a échoué")
+    }
 }
