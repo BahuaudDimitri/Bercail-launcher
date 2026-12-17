@@ -1,0 +1,59 @@
+// Les tests du contrat, côté PC : « envoyer.exe --test ». Mêmes exemples que CompanionMessageTest, côté téléphone.
+using System;
+using System.Collections.Generic;
+
+static class Tests
+{
+    static int failures;
+
+    public static int Run()
+    {
+        Check("un message « wait » donne la ligne du contrat",
+            Contract.Line("3f9a0c1e", "bercail", "wait"),
+            "{\"id\":\"3f9a0c1e\",\"name\":\"bercail\",\"state\":\"wait\"}");
+        Check("un nom trop long est coupé à 12 caractères",
+            Contract.Line("00000000", "un-nom-de-dossier-interminable", "work"),
+            "{\"id\":\"00000000\",\"name\":\"un-nom-de-do\",\"state\":\"work\"}");
+        Check("les guillemets et barres obliques du nom sont échappés",
+            Contract.Line("00000000", "l\"été\\", "work"),
+            "{\"id\":\"00000000\",\"name\":\"l\\\"été\\\\\",\"state\":\"work\"}");
+        Check("un caractère de contrôle du nom est échappé",
+            Contract.Line("00000000", "a\tb", "work"),
+            "{\"id\":\"00000000\",\"name\":\"a\\u0009b\",\"state\":\"work\"}");
+        Check("l'id est le début du SHA-256 de la session, en 8 caractères hexadécimaux",
+            Contract.IdOf("abc"), "ba7816bf");
+        Check("le nom du dossier est son dernier morceau",
+            Contract.FolderName(@"C:\Users\moi\Documents\Bercail-launcher\"), "Bercail-launcher");
+        Check("les cinq états du contrat sont reconnus, et eux seuls",
+            string.Join(",", new List<string>(Contract.States).ToArray()), "work,wait,done,fail,off");
+        Check("« sleep » n'est pas un état", Contract.IsState("sleep").ToString(), "False");
+        Check("une adresse Bluetooth se lit en nombre",
+            Bluetooth.ParseAddress("AA:BB:CC:DD:EE:01").ToString("X12"), "AABBCCDDEE01");
+        Check("une adresse Bluetooth avec des tirets se lit aussi",
+            Bluetooth.ParseAddress("aa-bb-cc-dd-ee-01").ToString("X12"), "AABBCCDDEE01");
+        CheckThrows("une adresse illisible est refusée", () => Bluetooth.ParseAddress("pas une adresse"));
+        Check("l'adresse de Windows : famille, adresse à l'envers, UUID, canal 0",
+            BitConverter.ToString(Bluetooth.SocketAddressBytes(0xAABBCCDDEE01UL, Bluetooth.Service)),
+            "20-00-01-EE-DD-CC-BB-AA-00-00-86-C3-33-E4-4E-D1-B0-45-A8-1A-21-52-1A-BA-92-AA-00-00-00-00");
+        Check("le délai de nouvel essai s'allonge puis s'arrête",
+            string.Join(",", Array.ConvertAll(Retry.DelaysSeconds, d => d.ToString())), "0,5,10,30,60");
+
+        Console.WriteLine(failures == 0 ? "Tous les tests passent." : failures + " test(s) en échec.");
+        return failures == 0 ? 0 : 1;
+    }
+
+    static void Check(string name, string actual, string expected)
+    {
+        if (actual == expected) { Console.WriteLine("ok   " + name); return; }
+        failures++;
+        Console.WriteLine("ÉCHEC " + name + "\n     attendu : " + expected + "\n     obtenu  : " + actual);
+    }
+
+    static void CheckThrows(string name, Action action)
+    {
+        try { action(); }
+        catch (FormatException) { Console.WriteLine("ok   " + name); return; }
+        failures++;
+        Console.WriteLine("ÉCHEC " + name + " : aucune erreur");
+    }
+}
