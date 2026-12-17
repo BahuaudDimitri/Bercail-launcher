@@ -18,8 +18,13 @@ Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth 
 |---|---|
 | `envoyer.exe work` (ou `wait`, `done`, `fail`, `off`) | Un envoi, puis la connexion se ferme. Sans réponse, nouvel essai après 5, 10, 30 et 60 s, puis abandon |
 | `envoyer.exe` | Connexion gardée ouverte : `w` travaille, `a` t'attend, `f` a fini, `e` a échoué, `o` éteint, `q` quitter |
+| `envoyer.exe demo` (ou `demo 5`) | Fait défiler les quatre visages (travaille, t'attend, a fini, a échoué), 8 s chacun, 3 tours, puis éteint |
 | `envoyer.exe essai 20` | 20 envois alternés work / wait, un toutes les 3 s, connexion ouverte, avec le temps de chacun |
 | `envoyer.exe --test` | Les tests du contrat |
+
+Avec la connexion gardée ouverte (`envoyer.exe` seul ou `demo`), verrouiller la session Windows (Win + L) met le
+téléphone au noir ; la déverrouiller renvoie le dernier état. Côté téléphone, « travaille » sans nouvelles pendant
+10 minutes devient « ? ».
 
 Le nom envoyé est celui du dossier courant (coupé à 12 caractères), l'id celui d'une session d'essai : jamais
 de prompt, de code ni de chemin complet. Les vraies sessions Claude Code viendront par les hooks, plus tard.

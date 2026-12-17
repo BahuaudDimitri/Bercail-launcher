@@ -1,6 +1,7 @@
 // Les tests du contrat, côté PC : « envoyer.exe --test ». Mêmes exemples que CompanionMessageTest, côté téléphone.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 static class Tests
 {
@@ -37,6 +38,11 @@ static class Tests
             "20-00-01-EE-DD-CC-BB-AA-00-00-86-C3-33-E4-4E-D1-B0-45-A8-1A-21-52-1A-BA-92-AA-00-00-00-00");
         Check("le délai de nouvel essai s'allonge puis s'arrête",
             string.Join(",", Array.ConvertAll(Retry.DelaysSeconds, d => d.ToString())), "0,5,10,30,60");
+
+        Check("la démo fait défiler les quatre visages puis recommence",
+            string.Join(",", new[] { 0, 1, 2, 3, 4 }.Select(Demo.StateAt).ToArray()), "work,wait,done,fail,work");
+        Check("session verrouillée : le téléphone passe au noir", Presence.StateFor("work", true), "off");
+        Check("session déverrouillée : le dernier état revient", Presence.StateFor("wait", false), "wait");
 
         Console.WriteLine(failures == 0 ? "Tous les tests passent." : failures + " test(s) en échec.");
         return failures == 0 ? 0 : 1;

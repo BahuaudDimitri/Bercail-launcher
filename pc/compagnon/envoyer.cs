@@ -12,6 +12,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using Microsoft.Win32;
 
 /// <summary>Le contrat de message, le même que celui du téléphone (CompanionMessage).</summary>
 static class Contract
@@ -144,6 +145,87 @@ static class Retry
     public static readonly int[] DelaysSeconds = { 0, 5, 10, 30, 60 };
 }
 
+/// <summary>Le mode démo : les quatre visages du compagnon, l'un après l'autre, en boucle.</summary>
+static class Demo
+{
+    public static readonly string[] States = { "work", "wait", "done", "fail" };
+    public const int SecondsPerState = 8;
+
+    public static string StateAt(int step)
+    {
+        return States[step % States.Length];
+    }
+}
+
+/// <summary>
+/// Session Windows verrouillée : le téléphone passe au noir (« off ») ; déverrouillée, il retrouve le dernier état.
+/// </summary>
+static class Presence
+{
+    public static string StateFor(string last, bool locked)
+    {
+        return locked ? "off" : last;
+    }
+}
+
+/// <summary>
+/// Une connexion gardée ouverte qui suit le verrou de la session Windows. Les envois du clavier et ceux du verrou
+/// passent par le même verrou de code, car ils viennent de deux fils différents.
+/// </summary>
+sealed class Session : IDisposable
+{
+    readonly Socket socket;
+    readonly object gate = new object();
+    string last = "off";
+    bool locked;
+
+    public Session(Socket socket)
+    {
+        this.socket = socket;
+        SystemEvents.SessionSwitch += OnSwitch;
+    }
+
+    public void Send(string state)
+    {
+        lock (gate)
+        {
+            last = state;
+            if (locked)
+            {
+                Console.WriteLine("« " + state + " » gardé : la session est verrouillée, le téléphone reste noir.");
+                return;
+            }
+            Stopwatch clock = Stopwatch.StartNew();
+            Program.Send(socket, state);
+            Console.WriteLine("« " + state + " » envoyé en " + clock.ElapsedMilliseconds + " ms.");
+        }
+    }
+
+    void OnSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason != SessionSwitchReason.SessionLock && e.Reason != SessionSwitchReason.SessionUnlock) return;
+        lock (gate)
+        {
+            locked = e.Reason == SessionSwitchReason.SessionLock;
+            try
+            {
+                Program.Send(socket, Presence.StateFor(last, locked));
+                Console.WriteLine(locked ? "Session verrouillée : téléphone au noir." : "Session déverrouillée : « " + last + " » renvoyé.");
+            }
+            catch (SocketException ex)
+            {
+                Console.WriteLine("Le téléphone ne répond plus (" + ex.SocketErrorCode + ").");
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        SystemEvents.SessionSwitch -= OnSwitch;
+        socket.Close();
+    }
+}
+
 static class Program
 {
     const string AddressFile = "compagnon.local.txt";
@@ -156,6 +238,7 @@ static class Program
             if (args.Length == 1 && args[0] == "--test") return Tests.Run();
             if (args.Length == 0) return Interactive();
             if (args[0] == "essai") return Trial(args.Length > 1 ? int.Parse(args[1]) : 20);
+            if (args[0] == "demo") return RunDemo(args.Length > 1 ? int.Parse(args[1]) : 3);
             if (Contract.IsState(args[0])) return Once(args[0], args.Length > 1 ? args[1] : null);
             return Help();
         }
@@ -171,6 +254,7 @@ static class Program
         Console.WriteLine("envoyer.exe work|wait|done|fail|off [nom]  envoie un état puis ferme la connexion");
         Console.WriteLine("envoyer.exe                                 garde la connexion ouverte : w, a, f, e, o, q");
         Console.WriteLine("envoyer.exe essai [20]                      alterne work et wait, une fois toutes les 3 s");
+        Console.WriteLine("envoyer.exe demo [3]                        fait défiler les 4 visages, 8 s chacun, 3 tours");
         Console.WriteLine("envoyer.exe --test                          joue les tests du contrat");
         Console.WriteLine("L'adresse Bluetooth du téléphone se met dans " + AddressFile + ", à côté du .exe.");
         return 1;
@@ -226,18 +310,16 @@ static class Program
         {
             { 'w', "work" }, { 'a', "wait" }, { 'f', "done" }, { 'e', "fail" }, { 'o', "off" }
         };
-        using (Socket socket = ConnectTimed())
+        using (Session session = new Session(ConnectTimed()))
         {
             Console.WriteLine("Connecté. w = travaille, a = t'attend, f = a fini, e = a échoué, o = éteint, q = quitter.");
+            Console.WriteLine("Verrouiller la session Windows met le téléphone au noir.");
             while (true)
             {
                 char key = char.ToLowerInvariant(Console.ReadKey(true).KeyChar);
                 if (key == 'q') return 0;
                 string state;
-                if (!keys.TryGetValue(key, out state)) continue;
-                Stopwatch clock = Stopwatch.StartNew();
-                Send(socket, state, DefaultName());
-                Console.WriteLine("« " + state + " » envoyé en " + clock.ElapsedMilliseconds + " ms.");
+                if (keys.TryGetValue(key, out state)) session.Send(state);
             }
         }
     }
@@ -259,12 +341,33 @@ static class Program
         return 0;
     }
 
+    /// <summary>Le mode démo : chaque visage 8 s, connexion ouverte, puis « off » pour finir au noir.</summary>
+    static int RunDemo(int rounds)
+    {
+        using (Session session = new Session(ConnectTimed()))
+        {
+            int steps = rounds * Demo.States.Length;
+            for (int step = 0; step < steps; step++)
+            {
+                session.Send(Demo.StateAt(step));
+                Thread.Sleep(Demo.SecondsPerState * 1000);
+            }
+            session.Send("off");
+        }
+        return 0;
+    }
+
     static Socket ConnectTimed()
     {
         Stopwatch clock = Stopwatch.StartNew();
         Socket socket = Bluetooth.Connect(Address());
         Console.WriteLine("Première connexion : " + clock.ElapsedMilliseconds + " ms.");
         return socket;
+    }
+
+    public static void Send(Socket socket, string state)
+    {
+        Send(socket, state, DefaultName());
     }
 
     static void Send(Socket socket, string state, string name)
