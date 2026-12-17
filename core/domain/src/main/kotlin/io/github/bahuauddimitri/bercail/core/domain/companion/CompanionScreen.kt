@@ -1,12 +1,15 @@
 package io.github.bahuauddimitri.bercail.core.domain.companion
 
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.flow.transformLatest
 
 /**
  * What the link with the PC hears: its socket now open ([Listening]), a line, or Android's answer that Bercail may
@@ -47,7 +50,8 @@ sealed interface CompanionScreen {
 
 /**
  * The screen saver over time. It starts dark and only listens while the phone lies on its side ([sideways]); stood
- * up, the listening closes and the screen goes dark again. The last message of the PC decides the word.
+ * up, the listening closes and the screen goes dark again. The last message of the PC decides the word; a PC that
+ * « works » without news for [QUIET_MINUTES] minutes gives a « ? », since a working session sends news often.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 fun CompanionLink.screen(sideways: Flow<Boolean>): Flow<CompanionScreen> =
@@ -56,7 +60,13 @@ fun CompanionLink.screen(sideways: Flow<Boolean>): Flow<CompanionScreen> =
             listen().scan<LinkEvent, CompanionScreen>(
                 CompanionScreen.Dark,
                 ::after
-            )
+            ).transformLatest<CompanionScreen, CompanionScreen> { shown ->
+                emit(shown)
+                if (shown is CompanionScreen.Session && shown.state == CompanionState.Work) {
+                    delay(QUIET_LIMIT)
+                    emit(CompanionScreen.Lit("?", "${shown.name} · sans nouvelles depuis $QUIET_MINUTES min"))
+                }
+            }
         } else {
             flowOf(CompanionScreen.Dark)
         }
@@ -77,6 +87,11 @@ private fun screenOf(message: CompanionMessage): CompanionScreen = when (message
     CompanionState.Off -> CompanionScreen.Listening
     else -> CompanionScreen.Session(message.state, message.name)
 }
+
+/** Minutes without news after which « works » is no longer believed. */
+const val QUIET_MINUTES = 10
+
+private val QUIET_LIMIT = QUIET_MINUTES.minutes
 
 private val NOT_ALLOWED = CompanionScreen.Lit(
     "Bluetooth non autorisé",
