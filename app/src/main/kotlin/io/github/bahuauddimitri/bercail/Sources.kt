@@ -6,6 +6,7 @@ import android.util.Log
 import io.github.bahuauddimitri.bercail.core.domain.agenda.AgendaSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppsSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.Phone
+import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionLink
 import io.github.bahuauddimitri.bercail.core.domain.home.HomeSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAppsSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaSource
@@ -19,6 +20,7 @@ import io.github.bahuauddimitri.bercail.core.domain.weather.WeatherWatch
 import io.github.bahuauddimitri.bercail.data.agenda.DeviceAgenda
 import io.github.bahuauddimitri.bercail.data.apps.DeviceApps
 import io.github.bahuauddimitri.bercail.data.apps.DevicePhone
+import io.github.bahuauddimitri.bercail.data.companion.BluetoothCompanion
 import io.github.bahuauddimitri.bercail.data.media.DeviceMedia
 import io.github.bahuauddimitri.bercail.data.media.DeviceMediaApps
 import io.github.bahuauddimitri.bercail.data.media.NotificationSignals
@@ -64,8 +66,8 @@ internal class Waiting(val home: HomeSource)
 /**
  * Every source of Bercail, plugged once. Real today: the clock and its alarm, the installed apps, the links to the
  * phone, the stored settings, the update of Bercail itself, what the user lets it read, the calendar, the weather,
- * what plays in the media apps and the conversations Beeper keeps. The house waits for its wave (9). The tests plug
- * their own parts.
+ * what plays in the media apps, the conversations Beeper keeps and the PC of the companion. The house waits for
+ * its wave (9). The tests plug their own parts.
  */
 class Sources(
     context: Context,
@@ -75,7 +77,8 @@ class Sources(
     alarm: AlarmSource? = null,
     weather: WeatherSource? = null,
     media: MediaSource? = null,
-    messages: MessagesSource? = null
+    messages: MessagesSource? = null,
+    companion: CompanionLink? = null
 ) {
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val waiting = waiting()
@@ -123,6 +126,9 @@ class Sources(
         StoredSeen(seenStore(File(context.filesDir, MESSAGES_FILE), background)),
         notifications = NotificationSignals.from(context, BeeperAccess.PACKAGE)
     )
+
+    /** The PC on the desk, listened to over Bluetooth only while the companion's screen saver shows. */
+    val companion: CompanionLink = companion ?: BluetoothCompanion(context)
 
     private val updateParts = update ?: UpdateParts.onPhone(context, background)
 

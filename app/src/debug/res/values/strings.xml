@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bercail debug</string>
+    <string name="companion_dream">Compagnon de Bercail debug</string>
     <string name="gallery_name">Bercail galerie</string>
 </resources>

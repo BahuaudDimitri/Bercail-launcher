@@ -1,10 +1,15 @@
 package io.github.bahuauddimitri.bercail.feature.companion
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
 import assertk.assertions.isFalse
@@ -15,6 +20,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+
+/** A screen saver's lifecycle, moved by hand. */
+private class DreamLifecycle : LifecycleOwner {
+    val registry = LifecycleRegistry.createUnsafe(this)
+    override val lifecycle: Lifecycle get() = registry
+}
 
 /** The companion's screen saver, with a PC played by hand. The phone lies on its side unless a test stands it up. */
 @RunWith(AndroidJUnit4::class)
@@ -75,6 +86,25 @@ class CompanionUiTest {
         compose.waitForIdle()
 
         assertThat(link.listening).isFalse()
+    }
+
+    @Test
+    fun `l'écran de veille arrêté ferme l'écoute, et elle rouvre s'il repart`() {
+        val dream = DreamLifecycle()
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides dream) { BcTheme { CompanionRoute(link) } }
+        }
+        compose.runOnIdle { dream.registry.currentState = Lifecycle.State.RESUMED }
+        compose.waitForIdle()
+        assertThat(link.listening).isTrue()
+
+        compose.runOnIdle { dream.registry.currentState = Lifecycle.State.CREATED }
+        compose.waitForIdle()
+        assertThat(link.listening).isFalse()
+
+        compose.runOnIdle { dream.registry.currentState = Lifecycle.State.RESUMED }
+        compose.waitForIdle()
+        assertThat(link.listening).isTrue()
     }
 
     @Test

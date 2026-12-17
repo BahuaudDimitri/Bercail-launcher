@@ -34,5 +34,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The companion of the desk: a screen saver, listed in Android's settings, that only the system starts
+             (while the phone charges). It listens to the PC over Bluetooth only between the start and the end of
+             the dream. -->
+        <service
+            android:name=".CompanionDream"
+            android:exported="true"
+            android:label="@string/companion_dream"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
