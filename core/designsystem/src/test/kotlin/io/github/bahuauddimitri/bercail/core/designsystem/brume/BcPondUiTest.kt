@@ -133,6 +133,7 @@ class BcPondUiTest {
             ground = nextGround
             spotIndex = idx
             compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(250)
         }
     }
 
@@ -150,11 +151,24 @@ class BcPondUiTest {
         compose.waitForIdle()
         val afterTap = state.compositions
 
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(400)
         compose.waitForIdle()
 
         assertThat(state.isAnimating).isEqualTo(true)
         assertThat(state.compositions).isEqualTo(afterTap)
+
+        compose.onNodeWithTag("pond").performTouchInput {
+            click(Offset(width * 0.25f, height * 0.56f))
+        }
+        ground = BcPondGround.RainWater
+        compose.waitForIdle()
+        val afterFrogTap = state.compositions
+
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+
+        assertThat(state.isAnimating).isEqualTo(true)
+        assertThat(state.compositions).isEqualTo(afterFrogTap)
     }
 
     @Test
