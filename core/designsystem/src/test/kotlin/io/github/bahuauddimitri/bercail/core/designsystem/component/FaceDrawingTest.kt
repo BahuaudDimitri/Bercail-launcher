@@ -32,7 +32,7 @@ class FaceDrawingTest {
 
     @Test
     fun `chaque point tombe sur la matrice, signe montré compris`() {
-        listOf(FaceLook.Busy, FaceLook.Waiting, FaceLook.Failed, FaceLook.Sleepy).forEach { look ->
+        listOf(FaceLook.Busy, FaceLook.Waiting, FaceLook.Failed, FaceLook.Sleepy, FaceLook.Asleep).forEach { look ->
             face(look).play(3f).dots().forEach { dot ->
                 assertThat(onGrid(dot.x), "$look ${dot.x}").isEqualTo(true)
                 assertThat(onGrid(dot.y), "$look ${dot.y}").isEqualTo(true)
@@ -171,6 +171,16 @@ class FaceDrawingTest {
         val busy = face(FaceLook.Busy).play(2f)
 
         assertThat(sleepy.dots().size).isLessThan(busy.dots().size)
+    }
+
+    @Test
+    fun `endormi, les yeux sont fermés, plus encore que somnolent, et respirent sans cligner`() {
+        val asleep = face(FaceLook.Asleep).play(2f)
+        val sleepy = face(FaceLook.Sleepy).play(2f)
+
+        assertThat(asleep.dots().size).isLessThan(sleepy.dots().size)
+        assertThat(asleep.dots().size).isGreaterThan(0)
+        assertThat(asleep.shut()).isEqualTo(0f)
     }
 
     @Test

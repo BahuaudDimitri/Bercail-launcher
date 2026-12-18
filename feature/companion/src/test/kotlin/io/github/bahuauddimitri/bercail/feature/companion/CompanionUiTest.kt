@@ -173,7 +173,7 @@ class CompanionUiTest {
     }
 
     @Test
-    fun `en version publiée, la prise ouverte ne montre rien, noir pur`() {
+    fun `en version publiée, la prise ouverte ne montre pas le point d'écoute`() {
         compose.setContent { BcTheme { CompanionRoute(link, enabled, side.side) } }
         compose.waitForIdle()
 
@@ -209,6 +209,16 @@ class CompanionUiTest {
 
         compose.onNodeWithText("Bluetooth non autorisé").assertExists()
         compose.onNodeWithContentDescription("Le compagnon travaille").assertDoesNotExist()
+    }
+
+    @Test
+    fun `la prise ouverte, le visage dort jusqu'au premier hook`() {
+        compose.setContent { BcTheme { CompanionRoute(link, enabled, side.side) } }
+        compose.waitForIdle()
+
+        link.open()
+
+        compose.onNodeWithContentDescription("Le compagnon dort").assertExists()
     }
 
     @Test

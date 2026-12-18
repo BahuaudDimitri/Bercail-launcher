@@ -43,7 +43,10 @@ enum class BcFaceMood(internal val look: FaceLook) {
     Failed(FaceLook.Failed),
 
     /** The PC « works » but has said nothing for a long while. */
-    Sleepy(FaceLook.Sleepy)
+    Sleepy(FaceLook.Sleepy),
+
+    /** Nothing to do on the PC: the companion sleeps until the next news. */
+    Asleep(FaceLook.Asleep)
 }
 
 /** Seconds into a look where a still face is drawn: the sign is shown. */
@@ -160,7 +163,7 @@ private fun DrawScope.glows(face: FaceMotion, center: Offset, unit: Float, grid:
         drawCircle(Brush.radialGradient(*stops, center = at, radius = outer), outer, at)
     }
     drawImage(grid, blendMode = BlendMode.DstIn)
-    drawImage(grid, alpha = MATRIX_ALPHA)
+    drawImage(grid, alpha = MATRIX_ALPHA * if (face.look == FaceLook.Asleep) ASLEEP_GLOW else 1f)
 }
 
 /** The lit dots, one path per colour. */
@@ -193,4 +196,6 @@ private fun description(mood: BcFaceMood, waiting: Int): String = when (mood) {
     BcFaceMood.Failed -> "Le compagnon signale un échec"
 
     BcFaceMood.Sleepy -> "Le compagnon somnole, sans nouvelles du PC"
+
+    BcFaceMood.Asleep -> "Le compagnon dort"
 }

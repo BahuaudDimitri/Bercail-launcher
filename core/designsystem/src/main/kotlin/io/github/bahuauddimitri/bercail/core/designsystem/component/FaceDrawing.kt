@@ -54,7 +54,10 @@ internal enum class FaceLook(val leftSign: FaceSign?, val rightSign: FaceSign?) 
     Failed(FaceSign.Cross, FaceSign.Cross),
 
     /** No news for a while: half-closed eyes that drift. */
-    Sleepy(null, null)
+    Sleepy(null, null),
+
+    /** Nothing to do (« Il dort » of the mock-up): shut eyes in a thin line that sways, Zs rising, dimmed. */
+    Asleep(null, null)
 }
 
 /** What a busy face does, in turn. */
@@ -263,7 +266,7 @@ internal class FaceMotion(
     /** How closed the eyes are now: never while smiling, twice as slow when sleepy. */
     fun shut(): Float {
         val slow = if (look == FaceLook.Sleepy) 0.5f else 1f
-        return if (look == FaceLook.Done) 0f else faceBlink((clock - blinkAt) * slow)
+        return if (look == FaceLook.Done || look == FaceLook.Asleep) 0f else faceBlink((clock - blinkAt) * slow)
     }
 
     private fun step(dt: Float) {
@@ -292,7 +295,7 @@ internal class FaceMotion(
 
     /** A blink every few seconds, sometimes twice; a glance now and then, often with a blink when it goes far. */
     private fun blinkAndGlance(dt: Float) {
-        val canBlink = blinks && look != FaceLook.Done
+        val canBlink = blinks && look != FaceLook.Done && look != FaceLook.Asleep
         nextBlink -= dt
         if (canBlink && nextBlink < 0f) {
             blinkAt = clock
@@ -359,6 +362,12 @@ internal class FaceMotion(
                 p[P.LID] = 0.42f
                 p[P.X] = glanceX * 0.5f
                 p[P.Y] = 0.05f + glanceY * 0.5f + sin(since * 0.9f) * 0.01f
+            }
+
+            FaceLook.Asleep -> {
+                p[P.HEIGHT] = ASLEEP_HEIGHT
+                p[P.LID] = 0f
+                p[P.Y] = 0.1f + sin(since * 1.3f) * 0.02f
             }
         }
         val breath = sin(since * 2f * PI.toFloat() / BREATH_SECONDS)
@@ -534,6 +543,7 @@ internal class FaceMotion(
                 disc((57 + i * 7) * FACE_PITCH, -25 * FACE_PITCH, 3, color(alpha))
             }
         }
+        if (look == FaceLook.Asleep) sleepingZs()
         val c = since - CROUCH
         if (look == FaceLook.Done && c > 0f && c < CONFETTI_SECONDS) {
             val tints = listOf(colors.accent, colors.done, colors.failed, colors.waiting)
@@ -547,9 +557,28 @@ internal class FaceMotion(
         }
     }
 
-    /** One witness per session from two on, in a row under the eyes. */
+    /** Three Zs that rise to the upper right and fade, one after the other. */
+    private fun MutableList<FaceDot>.sleepingZs() {
+        for (i in 0..2) {
+            val c = ((since * 0.25f + i / 3f) % 1f + 1f) % 1f
+            val x = ((0.6f + c * 0.34f) / FACE_PITCH).roundToInt()
+            val y = ((-0.02f - c * 0.36f) / FACE_PITCH).roundToInt()
+            val tint = color(sin(c * PI.toFloat()))
+            Z.forEachIndexed { j, row ->
+                row.forEachIndexed { k, lit ->
+                    if (lit ==
+                        '#'
+                    ) {
+                        disc((x + k) * FACE_PITCH, (y + j) * FACE_PITCH, 1, tint)
+                    }
+                }
+            }
+        }
+    }
+
+    /** One witness per session from two on, in a row under the eyes; none asleep. */
     private fun MutableList<FaceDot>.pips() {
-        if (sessions.size < 2) return
+        if (sessions.size < 2 || look == FaceLook.Asleep) return
         sessions.forEachIndexed { n, session ->
             val x = ((n - (sessions.size - 1) / 2f) * PIP_GAP).roundToInt()
             when (session) {
@@ -569,6 +598,8 @@ internal class FaceMotion(
                 FaceLook.Failed -> CROSS.forEach { (i, j) ->
                     disc((x + i) * FACE_PITCH, (PIPS_ROW + j) * FACE_PITCH, 1, colors.failed)
                 }
+
+                FaceLook.Asleep -> Unit
             }
         }
     }
@@ -588,8 +619,9 @@ internal class FaceMotion(
 
     /** The light behind the eyes, and the wave that runs out when a sign comes. */
     fun glows(): List<FaceGlow> = buildList {
+        val dim = if (look == FaceLook.Asleep) ASLEEP_GLOW else 1f
         for (side in listOf(-1, 1)) {
-            add(FaceGlow(side * 0.44f + value[P.X], value[P.LIFT] + value[P.Y], 0.5f, 0f, 0.45f))
+            add(FaceGlow(side * 0.44f + value[P.X], value[P.LIFT] + value[P.Y], 0.5f, 0f, 0.45f * dim))
         }
         if (ring < RING_SECONDS) {
             val r = 0.15f + ring * 1.1f
@@ -643,3 +675,12 @@ internal class FaceMotion(
 private fun snap(x: Float) = (x / FACE_PITCH).roundToInt() * FACE_PITCH
 
 private fun ease(x: Float) = if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).pow(3) / 2f
+
+/** Shut eyes: a thin line of dots, as in the mock-up. */
+private const val ASLEEP_HEIGHT = 0.065f
+
+/** The light behind sleeping eyes, against the awake one: the matrix dims, which spares the screen. */
+internal const val ASLEEP_GLOW = 0.35f
+
+/** A Z of the sleeping face, 5 dots wide. */
+private val Z = listOf("#####", "...#.", "..#..", ".#...", "#####")

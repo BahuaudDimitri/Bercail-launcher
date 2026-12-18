@@ -1,9 +1,11 @@
 package io.github.bahuauddimitri.bercail.core.domain.companion
 
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -32,13 +34,16 @@ interface CompanionLink {
 }
 
 /**
- * What the screen saver shows: nothing (pixels off), nothing while the PC may come ([Listening]), the open sessions
- * of the PC, or a word with a line under it, only for what asks for a gesture.
+ * What the screen saver shows: nothing (pixels off), the sleeping face while the PC has nothing going on ([Asleep]),
+ * nothing while the PC may come after a long sleep ([Listening]), the open sessions of the PC, or a word with a line
+ * under it, only for what asks for a gesture.
  */
 sealed interface CompanionScreen {
     data object Dark : CompanionScreen
 
     data object Listening : CompanionScreen
+
+    data object Asleep : CompanionScreen
 
     /**
      * The open sessions of the PC, as it sent them, the most recent first; never empty, never [CompanionState.Off].
@@ -69,10 +74,22 @@ fun CompanionLink.screen(sideways: Flow<Boolean>): Flow<CompanionScreen> =
                 CompanionScreen.Dark,
                 ::after
             ).transformLatest<CompanionScreen, CompanionScreen> { shown ->
-                emit(shown)
-                if (shown is CompanionScreen.Sessions && shown.lead.state == CompanionState.Work) {
-                    delay(QUIET_LIMIT)
-                    emit(shown.copy(quiet = true))
+                when {
+                    shown == CompanionScreen.Listening -> doze()
+
+                    shown is CompanionScreen.Sessions && shown.all.all { it.state == CompanionState.Done } -> {
+                        emit(shown)
+                        delay(DONE_PLAY)
+                        doze()
+                    }
+
+                    shown is CompanionScreen.Sessions && shown.lead.state == CompanionState.Work -> {
+                        emit(shown)
+                        delay(QUIET_LIMIT)
+                        emit(shown.copy(quiet = true))
+                    }
+
+                    else -> emit(shown)
                 }
             }
         } else {
@@ -83,6 +100,26 @@ fun CompanionLink.screen(sideways: Flow<Boolean>): Flow<CompanionScreen> =
 /** The same, but only while the companion is turned on in the settings ([enabled]); off, the screen stays dark. */
 fun CompanionLink.screen(sideways: Flow<Boolean>, enabled: Flow<Boolean>): Flow<CompanionScreen> =
     screen(combine(sideways, enabled, Boolean::and))
+
+/**
+ * Nothing going on: the face sleeps until the next news, then, after [DOZE_MINUTES] minutes without any, the screen
+ * goes black to spare the OLED screen. The listening goes on.
+ */
+private suspend fun FlowCollector<CompanionScreen>.doze() {
+    emit(CompanionScreen.Asleep)
+    delay(DOZE_LIMIT)
+    emit(CompanionScreen.Listening)
+}
+
+/** Seconds that « a fini » plays once before the face falls asleep: the jump, then the check. */
+const val DONE_SECONDS = 4
+
+private val DONE_PLAY = DONE_SECONDS.seconds
+
+/** Minutes of sleep without news after which the screen goes black. */
+const val DOZE_MINUTES = 30
+
+private val DOZE_LIMIT = DOZE_MINUTES.minutes
 
 private fun after(shown: CompanionScreen, event: LinkEvent): CompanionScreen = when (event) {
     LinkEvent.Listening -> if (shown == CompanionScreen.Dark) CompanionScreen.Listening else shown

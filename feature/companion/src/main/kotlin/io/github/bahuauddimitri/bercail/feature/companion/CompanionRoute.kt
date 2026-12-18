@@ -200,7 +200,8 @@ internal val DayPart.moment: BcMoment
 const val LISTENING_TAG = "companion-listening"
 
 /**
- * Pure black with nothing lit, or the face of the sessions alone, without a word: the one that waits for an answer,
+ * Pure black with nothing lit, the sleeping face, dimmed, while nothing goes on, or the face of the sessions alone,
+ * without a word: the one that waits for an answer,
  * or else the most recent, with one witness per session from two on. Only what asks for a gesture is written. With
  * [showListening] (the debug version), a faint dot in a corner tells that the PC may come, so that a black screen is
  * not mute.
@@ -221,6 +222,11 @@ fun CompanionView(screen: CompanionScreen, modifier: Modifier = Modifier, showLi
                     sessions = screen.all.map { it.state.mood }
                 )
 
+                CompanionScreen.Asleep -> BcFace(
+                    mood = BcFaceMood.Asleep,
+                    modifier = Modifier.fillMaxWidth().weight(FACE_WEIGHT).graphicsLayer { alpha = ASLEEP_ALPHA }
+                )
+
                 is CompanionScreen.Lit -> Words(screen.title, screen.detail)
 
                 CompanionScreen.Dark, CompanionScreen.Listening -> Unit
@@ -237,6 +243,9 @@ fun CompanionView(screen: CompanionScreen, modifier: Modifier = Modifier, showLi
         }
     }
 }
+
+/** The sleeping face, dimmed: it may stay for half an hour, and the OLED screen must not keep its mark. */
+private const val ASLEEP_ALPHA = 0.4f
 
 /** The face takes the whole height. */
 private const val FACE_WEIGHT = 1f

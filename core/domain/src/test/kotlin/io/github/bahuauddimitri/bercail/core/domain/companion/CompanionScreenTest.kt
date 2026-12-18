@@ -79,14 +79,14 @@ class CompanionScreenTest {
     }
 
     @Test
-    fun `« off » éteint l'écran`() = runTest(UnconfinedTestDispatcher()) {
+    fun `« off » endort le visage`() = runTest(UnconfinedTestDispatcher()) {
         val shown = mutableListOf<CompanionScreen>()
         val dream = launch { link.screen(sideways).collect(shown::add) }
 
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"off"}""")
 
-        assertThat(shown.last()).isEqualTo(CompanionScreen.Listening)
+        assertThat(shown.last()).isEqualTo(CompanionScreen.Asleep)
         dream.cancel()
     }
 
@@ -160,13 +160,13 @@ class CompanionScreenTest {
         }
 
     @Test
-    fun `la prise ouverte, l'écran reste noir mais sait qu'il écoute`() = runTest(UnconfinedTestDispatcher()) {
+    fun `la prise ouverte, le visage dort jusqu'au premier message`() = runTest(UnconfinedTestDispatcher()) {
         val shown = mutableListOf<CompanionScreen>()
         val dream = launch { link.screen(sideways).collect(shown::add) }
 
         link.open()
 
-        assertThat(shown.last()).isEqualTo(CompanionScreen.Listening)
+        assertThat(shown.last()).isEqualTo(CompanionScreen.Asleep)
         dream.cancel()
     }
 
@@ -192,14 +192,15 @@ class CompanionScreenTest {
     }
 
     @Test
-    fun `une liste vide du PC éteint l'écran, qui continue d'écouter`() = runTest(UnconfinedTestDispatcher()) {
+    fun `une liste vide du PC endort le visage, qui continue d'écouter`() = runTest(UnconfinedTestDispatcher()) {
         val shown = mutableListOf<CompanionScreen>()
         val dream = launch { link.screen(sideways).collect(shown::add) }
 
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
         link.send("""{"sessions":[]}""")
 
-        assertThat(shown.last()).isEqualTo(CompanionScreen.Listening)
+        assertThat(shown.last()).isEqualTo(CompanionScreen.Asleep)
+        assertThat(link.listening).isTrue()
         dream.cancel()
     }
 
