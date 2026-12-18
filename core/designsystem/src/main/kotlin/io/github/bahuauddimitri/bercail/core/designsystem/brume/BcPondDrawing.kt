@@ -317,7 +317,8 @@ private fun DrawScope.duckPoseAt(
         cyclePos in 4.35f..5.15f -> (cyclePos - 4.35f) / 0.80f
         else -> -1f
     }
-    val baseRot = baseDeg + sin(t * 0.8f) * 3.5f
+    val windLean = if (frame.ground == BcPondGround.WindGrass) sin(t * 2.4f) * 2.6f else 0f
+    val baseRot = baseDeg + sin(t * 0.8f) * 3.5f + windLean
     return when {
         isSleep -> {
             val breath = sin(t * 1.55f)
@@ -328,18 +329,31 @@ private fun DrawScope.duckPoseAt(
         }
 
         paddleProgress >= 0f -> {
-            val impulse = sin(paddleProgress * PI).toFloat()
-            val wiggle = sin(paddleProgress * 2.0 * PI).toFloat() * 4.5f
-            CompanionPose(
-                sprites.duckPaddle,
-                SpriteMotion(baseRot + wiggle, 1f + impulse * 0.048f, 1f - impulse * 0.038f),
-                splashProgress = paddleProgress
-            )
+            val motion = when {
+                paddleProgress < 0.16f -> {
+                    val s = sin(paddleProgress / 0.16f * PI).toFloat()
+                    SpriteMotion(baseRot - s * 3.5f, 1f - s * 0.025f, 1f + s * 0.025f)
+                }
+
+                paddleProgress < 0.82f -> {
+                    val p = (paddleProgress - 0.16f) / 0.66f
+                    val imp = sin(p * PI).toFloat()
+                    val wig = sin(p * 2.0 * PI).toFloat() * 5.8f
+                    SpriteMotion(baseRot + wig, 1f + imp * 0.055f, 1f - imp * 0.044f)
+                }
+
+                else -> {
+                    val s = sin((paddleProgress - 0.82f) / 0.18f * PI).toFloat()
+                    SpriteMotion(baseRot, 1f - s * 0.018f, 1f + s * 0.016f)
+                }
+            }
+            CompanionPose(sprites.duckPaddle, motion, splashProgress = paddleProgress)
         }
 
         else -> {
+            val breath = sin(t * 1.85f)
             val bitmap = if (cyclePos in 2.8f..3.6f) sprites.duckAwake else sprites.duckIdle
-            CompanionPose(bitmap, SpriteMotion(baseRot, 1f, 1f))
+            CompanionPose(bitmap, SpriteMotion(baseRot, 1f + breath * 0.015f, 1f - breath * 0.012f))
         }
     }
 }
@@ -358,7 +372,8 @@ private fun DrawScope.frogPoseAt(
         cyclePos in 3.60f..4.50f -> (cyclePos - 3.60f) / 0.90f
         else -> -1f
     }
-    val baseRot = baseDeg + cos(t * 0.7f) * 2.5f
+    val windLean = if (frame.ground == BcPondGround.WindGrass) sin(t * 2.4f + 0.5f) * 2.2f else 0f
+    val baseRot = baseDeg + cos(t * 0.7f) * 2.5f + windLean
     return when {
         isSleep -> {
             val breath = sin(t * 1.45f + 0.9f)
@@ -369,17 +384,32 @@ private fun DrawScope.frogPoseAt(
         }
 
         waveProgress >= 0f -> {
-            val hop = sin(waveProgress * PI).toFloat()
-            val lift = hop * size.width * 0.022f
-            CompanionPose(
-                sprites.frogWave,
-                SpriteMotion(baseRot, 1f - hop * 0.032f, 1f + hop * 0.046f, liftPx = lift)
-            )
+            val motion = when {
+                waveProgress < 0.18f -> {
+                    val s = sin(waveProgress / 0.18f * PI).toFloat()
+                    SpriteMotion(baseRot - s * 3f, 1f + s * 0.065f, 1f - s * 0.075f, -s * size.width * 0.004f)
+                }
+
+                waveProgress < 0.78f -> {
+                    val p = (waveProgress - 0.18f) / 0.60f
+                    val arc = 4f * p * (1f - p)
+                    val tilt = sin(p * PI).toFloat() * 6f
+                    SpriteMotion(baseRot + tilt, 1f - arc * 0.045f, 1f + arc * 0.072f, arc * size.width * 0.028f)
+                }
+
+                else -> {
+                    val s = sin((waveProgress - 0.78f) / 0.22f * PI).toFloat()
+                    SpriteMotion(baseRot, 1f + s * 0.055f, 1f - s * 0.055f)
+                }
+            }
+            CompanionPose(sprites.frogWave, motion)
         }
 
         else -> {
+            val breath = sin(t * 2.1f + 0.6f)
             val blinking = cyclePos in 2.00f..2.28f || cyclePos in 5.50f..5.72f
-            CompanionPose(if (blinking) sprites.frogBlink else sprites.frogIdle, SpriteMotion(baseRot, 1f, 1f))
+            val bitmap = if (blinking) sprites.frogBlink else sprites.frogIdle
+            CompanionPose(bitmap, SpriteMotion(baseRot, 1f + breath * 0.014f, 1f - breath * 0.012f))
         }
     }
 }
