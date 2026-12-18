@@ -82,8 +82,7 @@ class CompanionKitProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int =
         throw UnsupportedOperationException(READ_ONLY)
 
-    private fun isKitUri(uri: Uri): Boolean =
-        uri.pathSegments.size == 1 && uri.lastPathSegment == KIT_FILE
+    private fun isKitUri(uri: Uri): Boolean = uri.pathSegments.size == 1 && uri.lastPathSegment == KIT_FILE
 
     @Synchronized
     private fun extractKit(appContext: Context): File {

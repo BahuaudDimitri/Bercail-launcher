@@ -112,6 +112,7 @@ data class SettingsUiState(
 }
 
 /** What the settings screen does. Every change is stored at once. */
+@Suppress("TooManyFunctions") // One per action of the screen.
 interface SettingsActions {
     fun onIdleBackground(background: IdleBackground)
     fun onDrawerExpandedAtStart(expanded: Boolean)
