@@ -9,7 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import io.github.bahuauddimitri.bercail.core.designsystem.R
@@ -28,7 +33,7 @@ enum class BcPondGround {
     NightPond
 }
 
-private class PondTapState(var duckAt: Float = NO_TAP, var frogAt: Float = NO_TAP)
+private class PondTapState(var duckAt: Float = NO_TAP, var frogAt: Float = NO_TAP, var origin: Offset = Offset.Zero)
 
 /**
  * Calm top-down animated pond wallpaper featuring the duck and frog companions in clean vector-style landscapes with
@@ -69,10 +74,26 @@ fun BcPond(
     SlowScreenWhileAlone(state)
     val sprites = rememberPondSprites()
 
-    Canvas(modifier.clipToBounds().clearAndSetSemantics {}) {
+    Canvas(
+        modifier
+            .clipToBounds()
+            .onGloballyPositioned { taps.origin = it.positionInRoot() }
+            .clearAndSetSemantics {}
+    ) {
         val frame = PondFrame(seconds.value, ground, spotIndex, moment, taps.duckAt, taps.frogAt)
-        drawPond(frame, sprites, rightVeil)
+        val shelf = state.snowShelf.let { if (it == Rect.Zero) it else it.translate(-taps.origin.x, -taps.origin.y) }
+        drawPond(frame, sprites, rightVeil, shelf)
     }
+}
+
+/** Reports this element's root bounds as a snow-catching ledge for [BcPond] while [active]. */
+fun Modifier.snowShelfFor(state: BcBrumeState, active: Boolean = true): Modifier = onGloballyPositioned { coords ->
+    state.snowShelf = if (active && coords.isAttached) coords.boundsInRoot() else Rect.Zero
+}
+
+/** Clears any reported snow ledge on [BcBrumeState]. */
+fun BcBrumeState.clearSnowShelf() {
+    snowShelf = Rect.Zero
 }
 
 @Composable

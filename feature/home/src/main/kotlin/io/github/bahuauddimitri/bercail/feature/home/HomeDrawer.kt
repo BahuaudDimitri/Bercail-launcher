@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -24,6 +25,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcBrumeState
+import io.github.bahuauddimitri.bercail.core.designsystem.brume.clearSnowShelf
+import io.github.bahuauddimitri.bercail.core.designsystem.brume.snowShelfFor
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcBand
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcBandSheet
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFrost
@@ -53,6 +57,7 @@ internal fun HomeDrawer(
     links: HomeLinks,
     search: HomeSearch?,
     frost: BcFrost?,
+    brume: BcBrumeState? = null,
     modifier: Modifier = Modifier
 ) {
     val listening = state.page == HomePage.Listen
@@ -88,7 +93,7 @@ internal fun HomeDrawer(
                         BandContent.Search -> search?.list?.invoke()
                     }
                 }
-                SearchBar(search)
+                SearchBar(search, brume, snowActive = !searching && !sheetOpen && !listening)
             }
         }
         BcBandSheet(
@@ -161,13 +166,20 @@ private val ROW_GAP = 14.dp
  * the field still receives the whole touch.
  */
 @Composable
-private fun SearchBar(search: HomeSearch?) {
+private fun SearchBar(search: HomeSearch?, brume: BcBrumeState?, snowActive: Boolean) {
     val open by rememberUpdatedState { if (search?.open == false) search.onOpenChange(true) }
+    if (brume != null) {
+        DisposableEffect(brume, snowActive) {
+            if (!snowActive) brume.clearSnowShelf()
+            onDispose { brume.clearSnowShelf() }
+        }
+    }
+    val shelfModifier = if (brume != null) Modifier.snowShelfFor(brume, snowActive) else Modifier
     BcSearchField(
         value = search?.query.orEmpty(),
         onValueChange = { search?.onQueryChange?.invoke(it) },
         onSearch = { search?.onSubmit?.invoke() },
-        modifier = Modifier.pointerInput(Unit) {
+        modifier = shelfModifier.pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 if (waitForUpOrCancellation(PointerEventPass.Initial) != null) open()

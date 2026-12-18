@@ -3,6 +3,7 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.brume
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -28,10 +29,9 @@ private val RAIN_SPOTS = listOf(
     Offset(0.36f, 0.43f)
 )
 
-private val SNOW_SPEEDS = listOf(0.032f, 0.056f, 0.095f)
-private val SNOW_RADII = listOf(1.25f, 2.15f, 3.85f)
-private val SNOW_ALPHAS = listOf(0.34f, 0.58f, 0.44f)
 private val LEAF_TINTS = listOf(Color(0xFFA9D482), Color(0xFFCDE38E), Color(0xFFEBD382))
+private val FIREFLY_FADES = listOf(1f, 0.45f, 0.2f)
+private val FIREFLY_RADII = listOf(1.6f, 1.1f, 0.75f)
 
 private fun DrawScope.glowCircle(color: Color, alpha: Float, center: Offset, radius: Float) {
     drawCircle(
@@ -90,7 +90,7 @@ internal fun DrawScope.drawPondAmbientLight(t: Float, ground: BcPondGround, mome
     }
 }
 
-internal fun DrawScope.drawPondWeather(t: Float, ground: BcPondGround) {
+internal fun DrawScope.drawPondWeather(t: Float, ground: BcPondGround, snowShelf: Rect = Rect.Zero) {
     val unit = min(size.width, size.height) / 360f
     when (ground) {
         BcPondGround.RainWater -> {
@@ -103,7 +103,7 @@ internal fun DrawScope.drawPondWeather(t: Float, ground: BcPondGround) {
             drawWindMotes(t, unit)
         }
 
-        BcPondGround.SnowDusk -> drawPondSnow(t, unit)
+        BcPondGround.SnowDusk -> drawPondSnow(t, unit, snowShelf)
 
         BcPondGround.NightPond -> drawPondNight(t, unit)
 
@@ -245,41 +245,6 @@ private fun DrawScope.drawWindMotes(t: Float, unit: Float) {
     }
 }
 
-private fun DrawScope.drawPondSnow(t: Float, unit: Float) {
-    val coolWhite = Color(0xFFEAF3FF)
-    repeat(75) { idx ->
-        val layer = idx % 3
-        val pyNorm = wrap01(((idx * 29 + 7) % 100) / 100f + t * (SNOW_SPEEDS[layer] + (idx % 4) * 0.008f))
-        val fadeEdge = (pyNorm / 0.08f).coerceIn(0f, 1f) * ((1f - pyNorm) / 0.14f).coerceIn(0f, 1f)
-        val swayAmp = (0.014f + layer * 0.011f) * size.width
-        val phase = idx * 0.73f
-        val sway = sin(t * (0.45f + layer * 0.18f) + phase) * swayAmp +
-            cos(t * 0.27f + phase * 1.3f) * swayAmp * 0.45f
-        val eddy = sin(t * 0.38f + pyNorm * 3.2f) * 0.022f * size.width
-        val baseX = ((idx * 53 + 13) % 100) / 100f * size.width
-        val center = Offset((baseX + sway + eddy + size.width) % size.width, pyNorm * size.height)
-        val r = (SNOW_RADII[layer] + (idx % 3) * 0.35f) * unit
-        val alpha = SNOW_ALPHAS[layer] * fadeEdge * (0.78f + 0.22f * sin(t * 0.9f + idx))
-        if (layer == 2) {
-            val halo = Brush.radialGradient(
-                listOf(Color.White.copy(alpha = alpha), coolWhite.copy(alpha = alpha * 0.35f), Color.Transparent),
-                center,
-                r * 2.4f
-            )
-            drawCircle(brush = halo, radius = r * 2.4f, center = center)
-        }
-        drawCircle(Color.White.copy(alpha = alpha), radius = r * 0.72f, center = center)
-        if (idx % 9 == 2) {
-            val arm = r * 1.35f
-            repeat(3) { ray ->
-                val ang = t * 0.6f + idx + ray * PI.toFloat() / 3f
-                val delta = Offset(cos(ang) * arm, sin(ang) * arm)
-                drawLine(Color.White.copy(alpha = alpha * 0.85f), center - delta, center + delta, 0.7f * unit)
-            }
-        }
-    }
-}
-
 private fun DrawScope.drawPondNight(t: Float, unit: Float) {
     val starColor = Color(0xFFF6F8FF)
     val starPath = Path()
@@ -315,12 +280,12 @@ private fun DrawScope.drawPondNight(t: Float, unit: Float) {
             val fx = wrap01(((idx * 67 + 23) % 100) / 100f + sin(dt * 0.24f + idx) * 0.03f) * size.width
             val fy = (0.28f + ((idx * 53 + 19) % 60) / 100f) * size.height + cos(dt * 0.31f + idx * 1.2f) * 12f * unit
             val pt = Offset(fx, fy)
-            val fade = if (step == 0) 1f else if (step == 1) 0.45f else 0.2f
-            val coreR = (if (step == 0) 1.6f else if (step == 1) 1.1f else 0.75f) * unit
+            val fade = FIREFLY_FADES[step]
+            val coreR = FIREFLY_RADII[step] * unit
             if (step == 0) glowCircle(Color(0xFFFFD86B), 0.48f * pulse, pt, 9.5f * unit)
             drawCircle(Color(0xFFFFF6C2).copy(alpha = 0.86f * pulse * fade), radius = coreR, center = pt)
         }
     }
 }
 
-private fun wrap01(value: Float): Float = ((value % 1f) + 1f) % 1f
+internal fun wrap01(value: Float): Float = ((value % 1f) + 1f) % 1f

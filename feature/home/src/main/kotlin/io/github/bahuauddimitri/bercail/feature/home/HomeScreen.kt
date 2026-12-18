@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.bahuauddimitri.bercail.core.designsystem.brume.BcBrumeState
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.rememberBcBrumeState
 import io.github.bahuauddimitri.bercail.core.designsystem.brume.wakesBrume
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFrost
@@ -161,7 +162,7 @@ fun HomeScreen(
                         state = state,
                         transition = transition,
                         home = {
-                            Accueil(state, actions, links, search, !brume.isAnimating, sheetFrost, transition) {
+                            Accueil(state, actions, links, search, brume, sheetFrost, transition) {
                                 uncovered
                             }
                         },
@@ -211,11 +212,12 @@ private fun Accueil(
     actions: HomeActions,
     links: HomeLinks,
     search: HomeSearch?,
-    still: Boolean,
+    brume: BcBrumeState,
     sheetFrost: BcFrost?,
     transition: BcHeldTransition,
     uncovered: () -> Float
 ) {
+    val still = !brume.isAnimating
     var headerHeight by remember { mutableIntStateOf(0) }
     val fading = Modifier.graphicsLayer { alpha = uncovered() }
     val towardsListen = { transition.progress }
@@ -242,7 +244,9 @@ private fun Accueil(
                 )
             }
         },
-        drawer = { Box(fading.goesDown(towardsListen)) { HomeDrawer(state, actions, links, search, sheetFrost) } }
+        drawer = {
+            Box(fading.goesDown(towardsListen)) { HomeDrawer(state, actions, links, search, sheetFrost, brume) }
+        }
     )
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,6 +64,7 @@ class BcBrumeState {
     internal var compositions = 0
     internal var lastTouchX: Float = -1f
     internal var lastTouchY: Float = -1f
+    internal var snowShelf: Rect = Rect.Zero
 
     /** True while Brume draws new frames; false when still (paused, idle, battery saver, animations off). */
     var isAnimating by mutableStateOf(false)

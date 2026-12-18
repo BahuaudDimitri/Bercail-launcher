@@ -3,6 +3,7 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.brume
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -152,7 +153,12 @@ internal fun pondHitAt(normX: Float, normY: Float, spotIndex: Int): PondHit {
     }
 }
 
-internal fun DrawScope.drawPond(frame: PondFrame, sprites: PondSprites, rightVeil: Boolean = true) {
+internal fun DrawScope.drawPond(
+    frame: PondFrame,
+    sprites: PondSprites,
+    rightVeil: Boolean = true,
+    snowShelf: Rect = Rect.Zero
+) {
     val palette = PALETTES.getValue(frame.ground)
     val spot = SAFE_SPOTS[((frame.spotIndex % SAFE_SPOTS.size) + SAFE_SPOTS.size) % SAFE_SPOTS.size]
     drawRect(Brush.verticalGradient(listOf(palette.top, palette.mid, palette.bottom)))
@@ -188,7 +194,7 @@ internal fun DrawScope.drawPond(frame: PondFrame, sprites: PondSprites, rightVei
     drawPondAtmosphere(frame, palette, actors)
     drawSprite(SpriteDraw(frog.bitmap, frogCenter, size.width * 0.180f, frog.motion, shadow))
     drawSprite(SpriteDraw(duck.bitmap, duckCenter, size.width * 0.275f, duck.motion, shadow))
-    drawPondWeather(t, frame.ground)
+    drawPondWeather(t, frame.ground, snowShelf)
     drawPondVeils(rightVeil)
 }
 
