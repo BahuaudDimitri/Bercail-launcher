@@ -58,8 +58,8 @@ import kotlinx.coroutines.flow.filter
  * the screen when it starts or ends (two seconds of frozen screen on the Pixel): the accelerometer ([side]) tells on
  * which edge the phone lies, and the face is drawn turned a quarter towards it. The PC is listened to only while it
  * lies on a side, and only while the screen saver is started: leaving the composition, or the screen saver
- * stopping, closes the listening. The face fades in when it comes and fades out when the phone is stood up, at 20
- * frames per second. With the companion turned off in the settings ([enabled]), nothing listens and [onDisabled]
+ * stopping, closes the listening. The dots of the face fly in when it comes (1 s) and away when the phone is stood
+ * up (0.5 s), at 20 frames per second. With the companion turned off in the settings ([enabled]), nothing listens and [onDisabled]
  * asks the screen saver to close. Each of the [minutes] shifts it a little, against burn-in, and gives it the accent
  * of the moment.
  */
@@ -83,7 +83,7 @@ fun CompanionRoute(
     LaunchedEffect(enabled) { enabled.distinctUntilChanged().filter { !it }.collect { close() } }
     val wanted by remember(link, enabled) { link.screen(lying, enabled) }
         .collectAsStateWithLifecycle(CompanionScreen.Dark)
-    val (shown, opacity) = fading(wanted, instant = BcTheme.motion.reduced)
+    val (shown, arrival) = arriving(wanted, instant = BcTheme.motion.reduced)
     val now by remember(minutes) { minutes }.collectAsStateWithLifecycle(null)
     val time = now
     val dayPart = time?.let { DayPart.at(it.toLocalTime()) } ?: DayPart.Afternoon
@@ -91,10 +91,9 @@ fun CompanionRoute(
     BcMomentScope(dayPart.moment) {
         CompanionView(
             shown,
-            modifier.lyingOn(turn)
-                .graphicsLayer { alpha = opacity() }
-                .offset(BURN_IN_STEP * stepX, BURN_IN_STEP * stepY),
-            showListening
+            modifier.lyingOn(turn).offset(BURN_IN_STEP * stepX, BURN_IN_STEP * stepY),
+            showListening,
+            arrival
         )
     }
 }
@@ -104,41 +103,44 @@ private val CompanionScreen.blank: Boolean
     get() = this == CompanionScreen.Dark || this == CompanionScreen.Listening
 
 /**
- * The screen to draw for the [wanted] one, and its opacity. Something coming out of black fades in; going back to
- * black, the last face fades out first. From one face to another, nothing fades. [instant] when Android removes
- * animations.
+ * The screen to draw for the [wanted] one, and how far it has arrived. Something coming out of black arrives: its
+ * dots fly in one by one, in [ARRIVE_FRAMES] frames. Going back to black, the last face leaves first, its dots flying
+ * away, in [LEAVE_FRAMES] frames. From one face to another, nothing flies. [instant] when Android removes animations.
  */
 @Composable
-private fun fading(wanted: CompanionScreen, instant: Boolean): Pair<CompanionScreen, () -> Float> {
+private fun arriving(wanted: CompanionScreen, instant: Boolean): Pair<CompanionScreen, () -> Float> {
     var shown by remember { mutableStateOf(wanted) }
-    val opacity = remember { mutableFloatStateOf(if (wanted.blank) 0f else 1f) }
+    val arrival = remember { mutableFloatStateOf(if (wanted.blank) 0f else 1f) }
     LaunchedEffect(wanted, instant) {
         if (wanted.blank) {
-            if (!shown.blank) opacity.fadeTo(0f, instant)
+            if (!shown.blank) arrival.stepTo(0f, LEAVE_FRAMES, instant)
             shown = wanted
         } else {
             shown = wanted
-            opacity.fadeTo(1f, instant)
+            arrival.stepTo(1f, ARRIVE_FRAMES, instant)
         }
     }
-    return shown to { opacity.floatValue }
+    return shown to { arrival.floatValue }
 }
 
-/** Steps to [target] at 20 frames per second, in [FADE_FRAMES] frames from one end to the other. */
-private suspend fun MutableFloatState.fadeTo(target: Float, instant: Boolean) {
+/** Steps to [target] at 20 frames per second, in [frames] frames from one end to the other. */
+private suspend fun MutableFloatState.stepTo(target: Float, frames: Int, instant: Boolean) {
     if (instant) {
         floatValue = target
         return
     }
-    val step = 1f / FADE_FRAMES
+    val step = 1f / frames
     while (floatValue != target) {
         delay(FRAME_MILLIS)
         floatValue = if (floatValue < target) min(target, floatValue + step) else max(target, floatValue - step)
     }
 }
 
-/** 6 frames of 50 ms: 0.3 s. */
-private const val FADE_FRAMES = 6
+/** 20 frames of 50 ms: the dots arrive in 1 s. */
+private const val ARRIVE_FRAMES = 20
+
+/** 10 frames: they leave in 0.5 s. */
+private const val LEAVE_FRAMES = 10
 private const val FRAME_MILLIS = 50L
 
 /**
@@ -201,13 +203,17 @@ const val LISTENING_TAG = "companion-listening"
 
 /**
  * Pure black with nothing lit, the sleeping face, dimmed, while nothing goes on, or the face of the sessions alone,
- * without a word: the one that waits for an answer,
- * or else the most recent, with one witness per session from two on. Only what asks for a gesture is written. With
- * [showListening] (the debug version), a faint dot in a corner tells that the PC may come, so that a black screen is
- * not mute.
+ * without a word, as far as it has [arrival]: the one that waits for an answer, or else the most recent, with one
+ * witness per session from two on. Only what asks for a gesture is written. With [showListening] (the debug
+ * version), a faint dot in a corner tells that the PC may come, so that a black screen is not mute.
  */
 @Composable
-fun CompanionView(screen: CompanionScreen, modifier: Modifier = Modifier, showListening: Boolean = false) {
+fun CompanionView(
+    screen: CompanionScreen,
+    modifier: Modifier = Modifier,
+    showListening: Boolean = false,
+    arrival: () -> Float = { 1f }
+) {
     Box(modifier.fillMaxSize().background(BcColors.screenSaver)) {
         Column(
             Modifier.fillMaxSize().padding(BcSpacing.l),
@@ -219,15 +225,20 @@ fun CompanionView(screen: CompanionScreen, modifier: Modifier = Modifier, showLi
                     mood = if (screen.quiet) BcFaceMood.Sleepy else screen.lead.state.mood,
                     modifier = Modifier.fillMaxWidth().weight(FACE_WEIGHT),
                     waiting = screen.waiting,
-                    sessions = screen.all.map { it.state.mood }
+                    sessions = screen.all.map { it.state.mood },
+                    arrival = arrival
                 )
 
                 CompanionScreen.Asleep -> BcFace(
                     mood = BcFaceMood.Asleep,
-                    modifier = Modifier.fillMaxWidth().weight(FACE_WEIGHT).graphicsLayer { alpha = ASLEEP_ALPHA }
+                    modifier = Modifier.fillMaxWidth().weight(FACE_WEIGHT).graphicsLayer { alpha = ASLEEP_ALPHA },
+                    arrival = arrival
                 )
 
-                is CompanionScreen.Lit -> Words(screen.title, screen.detail)
+                is CompanionScreen.Lit -> Column(
+                    Modifier.graphicsLayer { alpha = arrival() },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) { Words(screen.title, screen.detail) }
 
                 CompanionScreen.Dark, CompanionScreen.Listening -> Unit
             }

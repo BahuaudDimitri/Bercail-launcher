@@ -63,7 +63,8 @@ private const val MATRIX_ALPHA = 0.1f
  * the PC waits (and, with [waiting] sessions from 2, their number in the other eye), a check when it finished, two
  * crosses when it broke. With [sessions] of two or more, one witness each in a row under the eyes. In the accent of
  * the moment, mint when done, coral when broken. Moves at 20 frames per second at most while [animated], and stands
- * still, sign shown, when Android removes animations.
+ * still, sign shown, when Android removes animations. While it comes or goes, [arrival] runs from 0 to 1 or back:
+ * its dots fly in one by one from the matrix, or away into it.
  */
 @Composable
 fun BcFace(
@@ -71,7 +72,8 @@ fun BcFace(
     modifier: Modifier = Modifier,
     animated: Boolean = true,
     waiting: Int = 0,
-    sessions: List<BcFaceMood> = emptyList()
+    sessions: List<BcFaceMood> = emptyList(),
+    arrival: () -> Float = { 1f }
 ) {
     val moving = animated && !BcTheme.motion.reduced
     val seconds by rememberAnimationSeconds(running = moving)
@@ -95,8 +97,9 @@ fun BcFace(
                 onDrawBehind {
                     if (moving) motion.tick(seconds)
                     val center = Offset(size.width / 2, size.height / 2)
-                    glows(motion.face, center, unit, grid)
-                    dots(motion.face.dots(), center, unit)
+                    val arrived = arrival().coerceIn(0f, 1f)
+                    glows(motion.face, center, unit, grid, arrived)
+                    dots(arriving(motion.face.dots(), arrived), center, unit)
                 }
             }
     )
@@ -144,7 +147,7 @@ private fun matrix(size: IntSize, unit: Float): ImageBitmap {
 }
 
 /** The light behind the eyes, seen only through the dots of the matrix, then the matrix itself, faint. */
-private fun DrawScope.glows(face: FaceMotion, center: Offset, unit: Float, grid: ImageBitmap) {
+private fun DrawScope.glows(face: FaceMotion, center: Offset, unit: Float, grid: ImageBitmap, arrived: Float) {
     face.glows().forEach { glow ->
         val at = Offset(center.x + glow.x * unit, center.y + glow.y * unit)
         val outer = glow.radius * unit
@@ -154,16 +157,16 @@ private fun DrawScope.glows(face: FaceMotion, center: Offset, unit: Float, grid:
             arrayOf(
                 0f to Color.Transparent,
                 inner to Color.Transparent,
-                (1f + inner) / 2 to color.copy(alpha = glow.alpha),
+                (1f + inner) / 2 to color.copy(alpha = glow.alpha * arrived),
                 1f to Color.Transparent
             )
         } else {
-            arrayOf(0f to color.copy(alpha = glow.alpha), 1f to Color.Transparent)
+            arrayOf(0f to color.copy(alpha = glow.alpha * arrived), 1f to Color.Transparent)
         }
         drawCircle(Brush.radialGradient(*stops, center = at, radius = outer), outer, at)
     }
     drawImage(grid, blendMode = BlendMode.DstIn)
-    drawImage(grid, alpha = MATRIX_ALPHA * if (face.look == FaceLook.Asleep) ASLEEP_GLOW else 1f)
+    drawImage(grid, alpha = MATRIX_ALPHA * arrived * if (face.look == FaceLook.Asleep) ASLEEP_GLOW else 1f)
 }
 
 /** The lit dots, one path per colour. */

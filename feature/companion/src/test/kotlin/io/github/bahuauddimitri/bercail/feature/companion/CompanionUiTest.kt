@@ -258,7 +258,7 @@ class CompanionUiTest {
     }
 
     @Test
-    fun `relevé, le visage s'efface en 0,3 s puis l'écoute se ferme et l'écran est noir`() {
+    fun `relevé, les points du visage s'envolent en 0,5 s puis l'écoute se ferme et l'écran est noir`() {
         compose.mainClock.autoAdvance = false
         compose.setContent { BcTheme { CompanionRoute(link, enabled, side.side) } }
         compose.mainClock.advanceTimeBy(FRAME)
@@ -290,6 +290,6 @@ class CompanionUiTest {
 
     private companion object {
         const val FRAME = 50L
-        const val FADE = 400L
+        const val FADE = 1_100L
     }
 }

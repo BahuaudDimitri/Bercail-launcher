@@ -184,6 +184,30 @@ class FaceDrawingTest {
     }
 
     @Test
+    fun `à l'arrivée, les points partent d'ailleurs dans la matrice et finissent à leur place`() {
+        val placed = face(FaceLook.Asleep).play(1f).dots()
+
+        val start = arriving(placed, 0f)
+        val nearly = arriving(placed, 0.9f)
+
+        assertThat(arriving(placed, 1f)).isEqualTo(placed)
+        assertThat(start.size).isEqualTo(placed.size)
+        assertThat(start.zip(placed).count { (a, b) -> a.x != b.x || a.y != b.y }).isGreaterThan(placed.size / 2)
+        assertThat(start.all { it.color.alpha == 0f }).isEqualTo(true)
+        // One by one: near the end, most have landed, some still fly.
+        val landed = nearly.zip(placed).count { (a, b) -> a == b }
+        assertThat(landed).isGreaterThan(placed.size / 2)
+        assertThat(landed).isLessThan(placed.size)
+    }
+
+    @Test
+    fun `un point part toujours du même endroit d'une image à l'autre`() {
+        val placed = face(FaceLook.Busy).play(1f).dots()
+
+        assertThat(arriving(placed, 0.3f)).isEqualTo(arriving(placed, 0.3f))
+    }
+
+    @Test
     fun `une seule session sans témoin, à partir de deux, un témoin chacune sous les yeux`() {
         fun witnesses(vararg looks: FaceLook) = face(FaceLook.Busy).apply { sessions = looks.toList() }
             .play(0.5f).dots().count { it.y > (PIPS_ROW - 4) * FACE_PITCH }

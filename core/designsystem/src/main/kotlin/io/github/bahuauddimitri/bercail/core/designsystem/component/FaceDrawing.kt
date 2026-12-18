@@ -684,3 +684,51 @@ internal const val ASLEEP_GLOW = 0.35f
 
 /** A Z of the sleeping face, 5 dots wide. */
 private val Z = listOf("#####", "...#.", "..#..", ".#...", "#####")
+
+/**
+ * The dots of a face as it arrives ([arrival] from 0 to 1) or leaves (from 1 to 0): each one flies, along an arc and
+ * after its own little delay, from a place of the matrix scattered around the face to its own, and grows as it
+ * lands. At 1 the face is untouched. Each dot keeps the same starting place from one frame to the next.
+ */
+internal fun arriving(dots: List<FaceDot>, arrival: Float): List<FaceDot> {
+    if (arrival >= 1f) return dots
+    val light = min(1f, arrival * ARRIVAL_LIGHT)
+    return dots.map { dot ->
+        val i = (dot.x / FACE_PITCH).roundToInt()
+        val j = (dot.y / FACE_PITCH).roundToInt()
+        val delay = scatter(i, j, 0) * ARRIVAL_SPREAD
+        val e = ease(((arrival - delay) / (1f - ARRIVAL_SPREAD)).coerceIn(0f, 1f))
+        if (e >= 1f && light >= 1f) return@map dot
+        val fromX = snap((scatter(i, j, 1) - 0.5f) * ARRIVAL_WIDTH)
+        val fromY = snap((scatter(i, j, 2) - 0.5f) * ARRIVAL_HEIGHT)
+        val bow = sin(e * PI.toFloat()) * ARRIVAL_BOW
+        FaceDot(
+            fromX + (dot.x - fromX) * e + bow * (scatter(i, j, 3) - 0.5f),
+            fromY + (dot.y - fromY) * e - bow * 0.5f,
+            FACE_PITCH * ARRIVAL_SEED + (dot.radius - FACE_PITCH * ARRIVAL_SEED) * e,
+            dot.color.copy(alpha = dot.color.alpha * light)
+        )
+    }
+}
+
+/** A number from 0 to 1, always the same for a dot of the matrix ([i], [j]) and a [salt]. */
+private fun scatter(i: Int, j: Int, salt: Int): Float {
+    var h = i * 73_856_093 xor j * 19_349_663 xor salt * 83_492_791
+    h = (h xor (h ushr 13)) * 1_274_126_177
+    h = h xor (h ushr 16)
+    return (h and 0xFFFF) / 65_535f
+}
+
+/** Up to half of the arrival is spent waiting, so the dots come one by one. */
+private const val ARRIVAL_SPREAD = 0.5f
+
+/** Where the dots come from: across the face and beyond, in face units. */
+private const val ARRIVAL_WIDTH = 2.4f
+private const val ARRIVAL_HEIGHT = 1.1f
+private const val ARRIVAL_BOW = 0.2f
+
+/** A dot not yet landed: a faint seed of the matrix. */
+private const val ARRIVAL_SEED = 0.18f
+
+/** The dots light up in the first third of the arrival, and go out in the last third of the leaving. */
+private const val ARRIVAL_LIGHT = 3f
