@@ -72,6 +72,32 @@ class CompanionNapTest {
         }
 
     @Test
+    fun `un délai de 15 s laissé par un essai à la main n'est jamais gardé comme celui de l'utilisateur`() =
+        runTest(UnconfinedTestDispatcher()) {
+            timeout.millis = 15_000
+            val home = launch { nap.whileHomeShown() }
+            posture.lying.value = true
+
+            posture.lying.value = false
+
+            assertThat(timeout.millis).isEqualTo(30 * 60_000)
+            home.cancel()
+        }
+
+    @Test
+    fun `un délai trop court déjà gardé est remplacé par 30 min au prochain accueil`() =
+        runTest(UnconfinedTestDispatcher()) {
+            timeout.millis = 15_000
+            timeout.saved = 15_000
+
+            val home = launch { nap.whileHomeShown() }
+
+            assertThat(timeout.millis).isEqualTo(30 * 60_000)
+            assertThat(timeout.saved).isNull()
+            home.cancel()
+        }
+
+    @Test
     fun `sans l'autorisation de modifier les paramètres système, rien ne change`() =
         runTest(UnconfinedTestDispatcher()) {
             timeout.writable = false

@@ -27,6 +27,12 @@ interface ScreenTimeout {
 const val NAP_MILLIS = 15_000
 
 /**
+ * The delay given back when the one kept aside is no longer than the nap itself: a short delay left over from a
+ * test by hand must not become the user's own, or the phone would go dark after 15 s everywhere.
+ */
+const val FALLBACK_MILLIS = 30 * 60_000
+
+/**
  * The quick nap. While the home screen shows, with the companion on, charging and on its side, the screen goes
  * after [NAP_MILLIS], and Android starts the screen saver. The user's own delay comes back as soon as one of these
  * ends, the home screen being hidden included (the screen saver hides it). Kept aside, it survives a crash.
@@ -51,13 +57,15 @@ class CompanionNap(
 
     private fun shorten() {
         if (!timeout.writable) return
-        if (timeout.saved == null) timeout.saved = timeout.millis
+        if (timeout.saved == null) timeout.saved = usersOwn(timeout.millis)
         timeout.millis = NAP_MILLIS
     }
 
+    private fun usersOwn(millis: Int): Int = if (millis > NAP_MILLIS) millis else FALLBACK_MILLIS
+
     private fun restore() {
         val saved = timeout.saved ?: return
-        if (timeout.writable) timeout.millis = saved
+        if (timeout.writable) timeout.millis = usersOwn(saved)
         timeout.saved = null
     }
 }
