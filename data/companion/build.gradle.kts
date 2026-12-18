@@ -8,17 +8,22 @@ android {
     namespace = "io.github.bahuauddimitri.bercail.data.companion"
 }
 
+fun registerKitZip(name: String) = tasks.register<Zip>(name) {
+    from(rootProject.file("pc/compagnon"))
+    include("*.cs", "construire.bat", "installer.bat", "README.md")
+    archiveFileName.set("bercail-compagnon.zip")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
 androidComponents {
     onVariants { variant ->
-        val taskName = "packageCompanionPcKit" + variant.name.replaceFirstChar(Char::uppercase)
-        val packageKit = tasks.register<Zip>(taskName) {
-            from(rootProject.file("pc/compagnon"))
-            include("*.cs", "construire.bat", "installer.bat", "README.md")
-            archiveFileName.set("bercail-compagnon.zip")
-            isPreserveFileTimestamps = false
-            isReproducibleFileOrder = true
+        val kit = registerKitZip("packageCompanionPcKit" + variant.name.replaceFirstChar(Char::uppercase))
+        variant.sources.assets?.addGeneratedSourceDirectory(kit, Zip::getDestinationDirectory)
+        variant.hostTests.values.forEach { hostTest ->
+            val testKit = registerKitZip("packageCompanionPcKit" + hostTest.name.replaceFirstChar(Char::uppercase))
+            hostTest.sources.assets?.addGeneratedSourceDirectory(testKit, Zip::getDestinationDirectory)
         }
-        variant.sources.assets?.addGeneratedSourceDirectory(packageKit, Zip::getDestinationDirectory)
     }
 }
 
