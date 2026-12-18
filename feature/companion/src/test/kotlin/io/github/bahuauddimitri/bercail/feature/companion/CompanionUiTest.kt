@@ -45,30 +45,33 @@ class CompanionUiTest {
     fun `l'écran de veille reste noir sans message reçu, mais écoute`() {
         compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
 
-        compose.onNodeWithText("travaille").assertDoesNotExist()
-        compose.onNodeWithText("t'attend").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Le compagnon travaille").assertDoesNotExist()
         assertThat(link.listening).isTrue()
     }
 
     @Test
-    fun `le message « wait » du PC affiche « t'attend » et le nom du dossier`() {
+    fun `le visage parle seul, sans mot ni nom de dossier`() {
         compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
         compose.waitForIdle()
 
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"wait"}""")
 
-        compose.onNodeWithText("t'attend").assertExists()
-        compose.onNodeWithText("bercail").assertExists()
+        compose.onNodeWithContentDescription("Le compagnon attend une réponse").assertExists()
+        compose.onNodeWithText("t'attend").assertDoesNotExist()
+        compose.onNodeWithText("bercail").assertDoesNotExist()
     }
 
     @Test
-    fun `le message « work » du PC affiche « travaille »`() {
+    fun `la liste du PC montre celle qui attend, et combien attendent`() {
         compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
         compose.waitForIdle()
 
-        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+        link.send(
+            """{"sessions":[{"id":"0000000a","name":"api","state":"work"},""" +
+                """{"id":"0000000b","name":"site","state":"wait"},{"id":"0000000c","name":"bercail","state":"wait"}]}"""
+        )
 
-        compose.onNodeWithText("travaille").assertExists()
+        compose.onNodeWithContentDescription("2 sessions attendent une réponse").assertExists()
     }
 
     @Test
@@ -169,7 +172,7 @@ class CompanionUiTest {
     }
 
     @Test
-    fun `chaque état du PC a son visage, au-dessus du mot et du dossier`() {
+    fun `chaque état du PC a son visage`() {
         compose.setContent { BcTheme { CompanionRoute(link, enabled) } }
         compose.waitForIdle()
 
@@ -181,7 +184,6 @@ class CompanionUiTest {
 
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
         compose.onNodeWithContentDescription("Le compagnon a fini").assertExists()
-        compose.onNodeWithText("a fini").assertExists()
 
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"fail"}""")
         compose.onNodeWithContentDescription("Le compagnon signale un échec").assertExists()

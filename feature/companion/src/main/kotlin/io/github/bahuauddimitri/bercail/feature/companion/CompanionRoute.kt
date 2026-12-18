@@ -104,8 +104,10 @@ internal val DayPart.moment: BcMoment
 const val LISTENING_TAG = "companion-listening"
 
 /**
- * Pure black with nothing lit, or the face of the state over its word, in the middle. With [showListening] (the debug
- * version), a faint dot in a corner tells that the PC may come, so that a black screen is not mute.
+ * Pure black with nothing lit, or the face of the sessions alone, without a word: the one that waits for an answer,
+ * or else the most recent, with one witness per session from two on. Only what asks for a gesture is written. With
+ * [showListening] (the debug version), a faint dot in a corner tells that the PC may come, so that a black screen is
+ * not mute.
  */
 @Composable
 fun CompanionView(screen: CompanionScreen, modifier: Modifier = Modifier, showListening: Boolean = false) {
@@ -116,10 +118,12 @@ fun CompanionView(screen: CompanionScreen, modifier: Modifier = Modifier, showLi
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             when (screen) {
-                is CompanionScreen.Session -> {
-                    BcFace(screen.state.mood, Modifier.fillMaxWidth().weight(FACE_WEIGHT))
-                    Words(screen.word, screen.name)
-                }
+                is CompanionScreen.Sessions -> BcFace(
+                    mood = if (screen.quiet) BcFaceMood.Sleepy else screen.lead.state.mood,
+                    modifier = Modifier.fillMaxWidth().weight(FACE_WEIGHT),
+                    waiting = screen.waiting,
+                    sessions = screen.all.map { it.state.mood }
+                )
 
                 is CompanionScreen.Lit -> Words(screen.title, screen.detail)
 
@@ -138,7 +142,7 @@ fun CompanionView(screen: CompanionScreen, modifier: Modifier = Modifier, showLi
     }
 }
 
-/** The face takes most of the height, the words stand under it. */
+/** The face takes the whole height. */
 private const val FACE_WEIGHT = 1f
 
 private val CompanionState.mood: BcFaceMood

@@ -1,3 +1,4 @@
-# The phone's Bluetooth address and the built program stay on the PC.
+# The phone's Bluetooth address, the list of sessions it keeps and the built program stay on the PC.
 compagnon.local.txt
 *.exe
+compagnon.sessions.txt

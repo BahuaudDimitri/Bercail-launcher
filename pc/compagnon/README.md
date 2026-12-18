@@ -1,8 +1,12 @@
 # Compagnon : le programme du PC
 
-Envoie au Pixel, en Bluetooth, ce que fait une session : une ligne JSON par message, selon le contrat
-`{ "id": "8 caractères hexadécimaux", "name": "nom du dossier", "state": "work|wait|done|fail|off" }`.
-Le téléphone écoute seulement pendant l'écran de veille du compagnon, sur le côté, et ne répond jamais.
+Envoie au Pixel, en Bluetooth, ce que font les sessions ouvertes : à chaque envoi, toute la liste en une ligne JSON,
+la plus récente d'abord, six au plus, selon le contrat
+`{ "sessions": [{ "id": "8 caractères hexadécimaux", "name": "nom du dossier", "state": "work|wait|done|fail" }, …] }`.
+C'est le PC qui tient la liste, dans `compagnon.sessions.txt` à côté du `.exe` (chaque appel est un nouveau
+processus) ; une session « off » en sort. Le téléphone l'affiche telle quelle : celle qui attend devant, un témoin
+par session à partir de deux. Il écoute seulement pendant l'écran de veille du compagnon, sur le côté, et ne
+répond jamais.
 
 ## Construire (Windows, sans rien installer)
 
@@ -16,18 +20,21 @@ Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth 
 
 | Commande | Effet |
 |---|---|
-| `envoyer.exe work` (ou `wait`, `done`, `fail`, `off`) | Un envoi, puis la connexion se ferme. Sans réponse, nouvel essai après 5, 10, 30 et 60 s, puis abandon |
-| `envoyer.exe` | Connexion gardée ouverte : `w` travaille, `a` t'attend, `f` a fini, `e` a échoué, `o` éteint, `q` quitter |
-| `envoyer.exe demo` (ou `demo 5`) | Fait défiler les quatre visages (travaille, t'attend, a fini, a échoué), 8 s chacun, 3 tours, puis éteint. Comme `envoyer.exe` seul, réessaie la première connexion après 5, 10, 30 et 60 s |
+| `envoyer.exe work` (ou `wait`, `done`, `fail`, `off`) | Change l'état de la session du dossier courant (`off` la retire), puis envoie toute la liste et ferme la connexion. Sans réponse, nouvel essai après 5, 10, 30 et 60 s, puis abandon |
+| `envoyer.exe wait api` | La même chose pour la session nommée `api` : plusieurs noms, plusieurs sessions |
+| `envoyer.exe wait api <session_id>` | Pour les hooks, plus tard : l'id vient de la vraie session (son SHA-256), le nom reste celui du dossier |
+| `envoyer.exe vider` | Oublie toutes les sessions : le téléphone passe au noir |
+| `envoyer.exe` | Connexion gardée ouverte : `1`, `2`, `3` choisissent une session, puis `w` travaille, `a` t'attend, `f` a fini, `e` a échoué, `o` fermée, `q` quitter |
+| `envoyer.exe demo` (ou `demo 5`) | Une session et ses quatre visages, puis deux et trois sessions (témoins, celle qui attend devant, leur nombre), 8 s par étape, 3 tours, puis noir. Comme `envoyer.exe` seul, réessaie la première connexion après 5, 10, 30 et 60 s |
 | `envoyer.exe essai 20` | 20 envois alternés work / wait, un toutes les 3 s, connexion ouverte, avec le temps de chacun |
 | `envoyer.exe --test` | Les tests du contrat |
 
 Avec la connexion gardée ouverte (`envoyer.exe` seul ou `demo`), verrouiller la session Windows (Win + L) met le
-téléphone au noir ; la déverrouiller renvoie le dernier état. Côté téléphone, « travaille » sans nouvelles pendant
-10 minutes devient « ? ».
+téléphone au noir ; la déverrouiller renvoie la liste. Côté téléphone, « travaille » en tête sans nouvelles pendant
+10 minutes rend le visage somnolent.
 
-Le nom envoyé est celui du dossier courant (coupé à 12 caractères), l'id celui d'une session d'essai : jamais
-de prompt, de code ni de chemin complet. Les vraies sessions Claude Code viendront par les hooks, plus tard.
+Le nom envoyé est celui du dossier courant ou celui donné (coupé à 12 caractères), l'id le début du SHA-256 de la
+session ou du nom : jamais de prompt, de code ni de chemin complet. Les vraies sessions Claude Code viendront par les hooks, plus tard.
 
 ## Pourquoi du C#
 

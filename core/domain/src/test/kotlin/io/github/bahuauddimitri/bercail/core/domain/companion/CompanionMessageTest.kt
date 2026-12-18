@@ -97,9 +97,57 @@ class CompanionMessageTest {
     }
 
     @Test
-    fun `une ligne de plus de 512 caractères est refusée sans être lue`() {
+    fun `une ligne de plus de 1024 caractères est refusée sans être lue`() {
         val line = """{"id":"00000000","name":"a","state":"work","pad":"${"x".repeat(MAX_LINE_LENGTH)}"}"""
 
         assertThat(companionMessageOf(line)).isNull()
+    }
+
+    @Test
+    fun `une ligne de sessions donne la liste, dans l'ordre du PC`() {
+        val line = """{"sessions":[{"id":"3f9a0c1e","name":"bercail","state":"wait"},""" +
+            """ {"id":"0000000a","name":"api","state":"work"}]}"""
+
+        assertThat(companionSessionsOf(line)).isEqualTo(
+            listOf(
+                CompanionMessage("3f9a0c1e", "bercail", CompanionState.Wait),
+                CompanionMessage("0000000a", "api", CompanionState.Work)
+            )
+        )
+    }
+
+    @Test
+    fun `une liste vide veut dire qu'aucune session n'est ouverte`() {
+        assertThat(companionSessionsOf("""{"sessions":[]}""")).isEqualTo(emptyList())
+    }
+
+    @Test
+    fun `une ligne d'une seule session, l'ancien contrat, donne une liste d'une session`() {
+        assertThat(companionSessionsOf("""{"id":"3f9a0c1e","name":"bercail","state":"done"}"""))
+            .isEqualTo(listOf(CompanionMessage("3f9a0c1e", "bercail", CompanionState.Done)))
+        assertThat(companionSessionsOf("""{"id":"3f9a0c1e","name":"bercail","state":"off"}""")).isEqualTo(emptyList())
+    }
+
+    @Test
+    fun `une session « off » est laissée de côté, et six sessions au plus sont gardées`() {
+        val sessions = (1..8).joinToString(",") { """{"id":"0000000$it","name":"s$it","state":"work"}""" }
+        val off = """{"id":"00000000","name":"fermée","state":"off"}"""
+
+        val read = companionSessionsOf("""{"sessions":[$off,$sessions]}""")
+
+        assertThat(read?.map { it.name }).isEqualTo(listOf("s1", "s2", "s3", "s4", "s5", "s6"))
+    }
+
+    @Test
+    fun `une seule session illisible fait refuser toute la ligne`() {
+        listOf(
+            """{"sessions":[{"id":"3f9a0c1e","name":"b","state":"work"},{"id":"xx","name":"a","state":"work"}]}""",
+            """{"sessions":[{"id":"3f9a0c1e","name":"bercail","state":"work"}],"autre":"x"}""",
+            """{"sessions":"bercail"}""",
+            """{"sessions":[{"id":"3f9a0c1e","name":"bercail","state":"work"}]""",
+            """{"sessions":[1]}"""
+        ).forEach { line ->
+            assertThat(companionSessionsOf(line), line).isNull()
+        }
     }
 }

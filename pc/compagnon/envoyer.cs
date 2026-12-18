@@ -1,5 +1,6 @@
 // Le programme du PC pour le compagnon de Bercail : il joint le Pixel appairé en Bluetooth (RFCOMM) et lui envoie
-// l'état d'une session, une ligne JSON par message. Le téléphone ne répond jamais.
+// la liste des sessions ouvertes, une ligne JSON par envoi. C'est le PC qui tient la liste (dans un petit fichier,
+// puisque chaque appel est un nouveau processus) ; le téléphone l'affiche telle quelle et ne répond jamais.
 //
 // Compilé par construire.cmd avec le csc.exe de .NET Framework 4 (C# 5 seulement : ni $"…", ni =>, ni out var).
 // Usage : voir Aide() plus bas, ou « envoyer.exe » sans rien.
@@ -14,10 +15,11 @@ using System.Text;
 using System.Threading;
 using Microsoft.Win32;
 
-/// <summary>Le contrat de message, le même que celui du téléphone (CompanionMessage).</summary>
+/// <summary>Le contrat de message, le même que celui du téléphone (companionSessionsOf).</summary>
 static class Contract
 {
     public const int MaxNameLength = 12;
+    public const int MaxSessions = 6;
     public static readonly string[] States = { "work", "wait", "done", "fail", "off" };
 
     public static bool IsState(string state)
@@ -29,6 +31,15 @@ static class Contract
     {
         string cut = name.Length > MaxNameLength ? name.Substring(0, MaxNameLength) : name;
         return "{\"id\":\"" + id + "\",\"name\":\"" + Escape(cut) + "\",\"state\":\"" + state + "\"}";
+    }
+
+    /// <summary>La ligne de toutes les sessions ouvertes, la plus récente d'abord : {"sessions":[…]}.</summary>
+    public static string Line(IList<Entry> sessions)
+    {
+        List<string> items = new List<string>();
+        for (int i = 0; i < sessions.Count && i < MaxSessions; i++)
+            items.Add(Line(sessions[i].Id, sessions[i].Name, sessions[i].State));
+        return "{\"sessions\":[" + string.Join(",", items.ToArray()) + "]}";
     }
 
     /// <summary>Le début du SHA-256 de l'identifiant de session : jamais l'identifiant lui-même.</summary>
@@ -58,6 +69,58 @@ static class Contract
             else escaped.Append(c);
         }
         return escaped.ToString();
+    }
+}
+
+/// <summary>Une session ouverte : son id (début du SHA-256), le nom de son dossier, son état.</summary>
+sealed class Entry
+{
+    public readonly string Id;
+    public readonly string Name;
+    public readonly string State;
+
+    public Entry(string id, string name, string state)
+    {
+        Id = id;
+        Name = name;
+        State = state;
+    }
+}
+
+/// <summary>
+/// La liste des sessions ouvertes, tenue par le PC : une session qui change passe en tête, « off » la retire, six
+/// au plus. Elle se garde dans un fichier, une session par ligne (id, nom, état séparés par des tabulations).
+/// </summary>
+static class Sessions
+{
+    public static List<Entry> Update(IList<Entry> sessions, string id, string name, string state)
+    {
+        List<Entry> next = new List<Entry>();
+        if (state != "off") next.Add(new Entry(id, name, state));
+        foreach (Entry entry in sessions)
+            if (entry.Id != id && next.Count < Contract.MaxSessions) next.Add(entry);
+        return next;
+    }
+
+    public static string Write(IList<Entry> sessions)
+    {
+        StringBuilder text = new StringBuilder();
+        foreach (Entry entry in sessions)
+            text.Append(entry.Id).Append('\t').Append(entry.Name.Replace('\t', ' ').Replace('\n', ' ')).Append('\t').Append(entry.State).Append('\n');
+        return text.ToString();
+    }
+
+    /// <summary>Une ligne abîmée est sautée : au pire, une session disparaît jusqu'à son prochain état.</summary>
+    public static List<Entry> Read(string text)
+    {
+        List<Entry> sessions = new List<Entry>();
+        foreach (string line in text.Split('\n'))
+        {
+            string[] parts = line.TrimEnd('\r').Split('\t');
+            if (parts.Length == 3 && parts[0].Length == 8 && Contract.IsState(parts[2]) && parts[2] != "off")
+                sessions.Add(new Entry(parts[0], parts[1], parts[2]));
+        }
+        return sessions;
     }
 }
 
@@ -145,26 +208,47 @@ static class Retry
     public static readonly int[] DelaysSeconds = { 0, 5, 10, 30, 60 };
 }
 
-/// <summary>Le mode démo : les quatre visages du compagnon, l'un après l'autre, en boucle.</summary>
+/// <summary>
+/// Le mode démo : les quatre visages d'une session, puis plusieurs sessions (témoins sous les yeux, celle qui
+/// attend devant, leur nombre quand plusieurs attendent), en boucle.
+/// </summary>
 static class Demo
 {
-    public static readonly string[] States = { "work", "wait", "done", "fail" };
-    public const int SecondsPerState = 8;
+    public const int SecondsPerStep = 8;
 
-    public static string StateAt(int step)
+    /// <summary>Chaque étape : les états des sessions « bercail », « site » et « api », dans l'ordre d'envoi.</summary>
+    static readonly string[][] Steps =
     {
-        return States[step % States.Length];
+        new[] { "work" }, new[] { "wait" }, new[] { "done" }, new[] { "fail" },
+        new[] { "work", "work" }, new[] { "work", "wait" }, new[] { "wait", "wait", "work" },
+        new[] { "done", "fail", "work" }
+    };
+
+    static readonly string[] Names = { "bercail", "site", "api" };
+
+    public static int Count
+    {
+        get { return Steps.Length; }
+    }
+
+    public static List<Entry> At(int step)
+    {
+        List<Entry> sessions = new List<Entry>();
+        string[] states = Steps[step % Steps.Length];
+        for (int i = 0; i < states.Length; i++)
+            sessions.Add(new Entry(Contract.IdOf("demo-" + Names[i]), Names[i], states[i]));
+        return sessions;
     }
 }
 
 /// <summary>
-/// Session Windows verrouillée : le téléphone passe au noir (« off ») ; déverrouillée, il retrouve le dernier état.
+/// Session Windows verrouillée : le téléphone passe au noir (aucune session) ; déverrouillée, il retrouve la liste.
 /// </summary>
 static class Presence
 {
-    public static string StateFor(string last, bool locked)
+    public static IList<Entry> Shown(IList<Entry> sessions, bool locked)
     {
-        return locked ? "off" : last;
+        return locked ? new List<Entry>() : sessions;
     }
 }
 
@@ -176,7 +260,7 @@ sealed class Session : IDisposable
 {
     readonly Socket socket;
     readonly object gate = new object();
-    string last = "off";
+    IList<Entry> last = new List<Entry>();
     bool locked;
 
     public Session(Socket socket)
@@ -185,19 +269,19 @@ sealed class Session : IDisposable
         SystemEvents.SessionSwitch += OnSwitch;
     }
 
-    public void Send(string state)
+    public void Send(IList<Entry> sessions)
     {
         lock (gate)
         {
-            last = state;
+            last = sessions;
             if (locked)
             {
-                Console.WriteLine("« " + state + " » gardé : la session est verrouillée, le téléphone reste noir.");
+                Console.WriteLine(Program.Describe(sessions) + " gardé : la session est verrouillée, le téléphone reste noir.");
                 return;
             }
             Stopwatch clock = Stopwatch.StartNew();
-            Program.Send(socket, state);
-            Console.WriteLine("« " + state + " » envoyé en " + clock.ElapsedMilliseconds + " ms.");
+            Program.Send(socket, sessions);
+            Console.WriteLine(Program.Describe(sessions) + " envoyé en " + clock.ElapsedMilliseconds + " ms.");
         }
     }
 
@@ -209,8 +293,8 @@ sealed class Session : IDisposable
             locked = e.Reason == SessionSwitchReason.SessionLock;
             try
             {
-                Program.Send(socket, Presence.StateFor(last, locked));
-                Console.WriteLine(locked ? "Session verrouillée : téléphone au noir." : "Session déverrouillée : « " + last + " » renvoyé.");
+                Program.Send(socket, Presence.Shown(last, locked));
+                Console.WriteLine(locked ? "Session verrouillée : téléphone au noir." : "Session déverrouillée : " + Program.Describe(last) + " renvoyé.");
             }
             catch (SocketException ex)
             {
@@ -229,6 +313,7 @@ sealed class Session : IDisposable
 static class Program
 {
     const string AddressFile = "compagnon.local.txt";
+    const string SessionsFile = "compagnon.sessions.txt";
 
     static int Main(string[] args)
     {
@@ -239,7 +324,8 @@ static class Program
             if (args.Length == 0) return Interactive();
             if (args[0] == "essai") return Trial(args.Length > 1 ? int.Parse(args[1]) : 20);
             if (args[0] == "demo") return RunDemo(args.Length > 1 ? int.Parse(args[1]) : 3);
-            if (Contract.IsState(args[0])) return Once(args[0], args.Length > 1 ? args[1] : null);
+            if (args[0] == "vider") return Clear();
+            if (Contract.IsState(args[0])) return Once(args[0], args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null);
             return Help();
         }
         catch (Exception e)
@@ -251,18 +337,15 @@ static class Program
 
     static int Help()
     {
-        Console.WriteLine("envoyer.exe work|wait|done|fail|off [nom]  envoie un état puis ferme la connexion");
-        Console.WriteLine("envoyer.exe                                 garde la connexion ouverte : w, a, f, e, o, q");
+        Console.WriteLine("envoyer.exe work|wait|done|fail|off [nom] [session]");
+        Console.WriteLine("        change l'état d'une session (« off » la retire), puis envoie toute la liste et ferme");
+        Console.WriteLine("envoyer.exe vider                           oublie toutes les sessions, le téléphone passe au noir");
+        Console.WriteLine("envoyer.exe                                 garde la connexion ouverte : 1, 2, 3, w, a, f, e, o, q");
         Console.WriteLine("envoyer.exe essai [20]                      alterne work et wait, une fois toutes les 3 s");
-        Console.WriteLine("envoyer.exe demo [3]                        fait défiler les 4 visages, 8 s chacun, 3 tours");
+        Console.WriteLine("envoyer.exe demo [3]                        une session, puis plusieurs, 8 s par étape, 3 tours");
         Console.WriteLine("envoyer.exe --test                          joue les tests du contrat");
         Console.WriteLine("L'adresse Bluetooth du téléphone se met dans " + AddressFile + ", à côté du .exe.");
         return 1;
-    }
-
-    static string Id()
-    {
-        return Contract.IdOf("essai-manuel");
     }
 
     static string DefaultName()
@@ -270,8 +353,52 @@ static class Program
         return Contract.FolderName(Environment.CurrentDirectory);
     }
 
-    /// <summary>Un envoi : connexion (avec nouveaux essais), une ligne, fermeture.</summary>
-    static int Once(string state, string name)
+    /// <summary>« 2 sessions (wait, work) », pour la console.</summary>
+    public static string Describe(IList<Entry> sessions)
+    {
+        if (sessions.Count == 0) return "« aucune session »";
+        List<string> states = new List<string>();
+        foreach (Entry entry in sessions) states.Add(entry.Name + " " + entry.State);
+        return "« " + string.Join(", ", states.ToArray()) + " »";
+    }
+
+    static string StorePath()
+    {
+        return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SessionsFile);
+    }
+
+    static List<Entry> Stored()
+    {
+        string file = StorePath();
+        return File.Exists(file) ? Sessions.Read(File.ReadAllText(file)) : new List<Entry>();
+    }
+
+    static void Store(IList<Entry> sessions)
+    {
+        File.WriteAllText(StorePath(), Sessions.Write(sessions), new UTF8Encoding(false));
+    }
+
+    /// <summary>
+    /// Un envoi : la session change dans la liste gardée (son id vient de [session], ou à défaut de son nom), puis
+    /// connexion (avec nouveaux essais), toute la liste en une ligne, fermeture.
+    /// </summary>
+    static int Once(string state, string name, string session)
+    {
+        string folder = name ?? DefaultName();
+        List<Entry> sessions = Sessions.Update(Stored(), Contract.IdOf(session ?? folder), folder, state);
+        Store(sessions);
+        return SendOnce(sessions);
+    }
+
+    /// <summary>Oublie toutes les sessions : le téléphone passe au noir.</summary>
+    static int Clear()
+    {
+        List<Entry> none = new List<Entry>();
+        Store(none);
+        return SendOnce(none);
+    }
+
+    static int SendOnce(IList<Entry> sessions)
     {
         ulong address = Address();
         foreach (int delay in Retry.DelaysSeconds)
@@ -287,8 +414,8 @@ static class Program
                 using (Socket socket = Bluetooth.Connect(address))
                 {
                     long connected = clock.ElapsedMilliseconds;
-                    Send(socket, state, name ?? DefaultName());
-                    Console.WriteLine("Envoyé « " + state + " » : connexion " + connected + " ms, total " +
+                    Send(socket, sessions);
+                    Console.WriteLine("Envoyé " + Describe(sessions) + " : connexion " + connected + " ms, total " +
                         clock.ElapsedMilliseconds + " ms.");
                     return 0;
                 }
@@ -303,23 +430,39 @@ static class Program
         return 3;
     }
 
-    /// <summary>Connexion gardée ouverte : chaque touche envoie un état, avec le temps de l'envoi.</summary>
+    /// <summary>
+    /// Connexion gardée ouverte : 1, 2 et 3 choisissent une session, chaque lettre change son état et envoie toute
+    /// la liste, avec le temps de l'envoi.
+    /// </summary>
     static int Interactive()
     {
         Dictionary<char, string> keys = new Dictionary<char, string>
         {
             { 'w', "work" }, { 'a', "wait" }, { 'f', "done" }, { 'e', "fail" }, { 'o', "off" }
         };
+        string folder = DefaultName();
+        string[] names = { folder, folder + "-2", folder + "-3" };
+        int chosen = 0;
+        List<Entry> sessions = new List<Entry>();
         using (Session session = new Session(ConnectTimed()))
         {
-            Console.WriteLine("Connecté. w = travaille, a = t'attend, f = a fini, e = a échoué, o = éteint, q = quitter.");
+            Console.WriteLine("Connecté. 1, 2, 3 = choisir la session ; w = travaille, a = t'attend, f = a fini, " +
+                "e = a échoué, o = fermée ; q = quitter.");
             Console.WriteLine("Verrouiller la session Windows met le téléphone au noir.");
             while (true)
             {
                 char key = char.ToLowerInvariant(Console.ReadKey(true).KeyChar);
                 if (key == 'q') return 0;
+                if (key >= '1' && key <= '3')
+                {
+                    chosen = key - '1';
+                    Console.WriteLine("Session « " + names[chosen] + " ».");
+                    continue;
+                }
                 string state;
-                if (keys.TryGetValue(key, out state)) session.Send(state);
+                if (!keys.TryGetValue(key, out state)) continue;
+                sessions = Sessions.Update(sessions, Contract.IdOf(names[chosen]), names[chosen], state);
+                session.Send(sessions);
             }
         }
     }
@@ -333,7 +476,7 @@ static class Program
             {
                 string state = i % 2 == 0 ? "work" : "wait";
                 Stopwatch clock = Stopwatch.StartNew();
-                Send(socket, state, DefaultName());
+                Send(socket, new List<Entry> { new Entry(Contract.IdOf("essai"), DefaultName(), state) });
                 Console.WriteLine((i + 1) + "/" + count + " « " + state + " » envoyé en " + clock.ElapsedMilliseconds + " ms.");
                 Thread.Sleep(3000);
             }
@@ -341,18 +484,18 @@ static class Program
         return 0;
     }
 
-    /// <summary>Le mode démo : chaque visage 8 s, connexion ouverte, puis « off » pour finir au noir.</summary>
+    /// <summary>Le mode démo : chaque étape 8 s, connexion ouverte, puis aucune session pour finir au noir.</summary>
     static int RunDemo(int rounds)
     {
         using (Session session = new Session(ConnectTimed()))
         {
-            int steps = rounds * Demo.States.Length;
+            int steps = rounds * Demo.Count;
             for (int step = 0; step < steps; step++)
             {
-                session.Send(Demo.StateAt(step));
-                Thread.Sleep(Demo.SecondsPerState * 1000);
+                session.Send(Demo.At(step));
+                Thread.Sleep(Demo.SecondsPerStep * 1000);
             }
-            session.Send("off");
+            session.Send(new List<Entry>());
         }
         return 0;
     }
@@ -387,14 +530,9 @@ static class Program
         throw last;
     }
 
-    public static void Send(Socket socket, string state)
+    public static void Send(Socket socket, IList<Entry> sessions)
     {
-        Send(socket, state, DefaultName());
-    }
-
-    static void Send(Socket socket, string state, string name)
-    {
-        byte[] line = new UTF8Encoding(false).GetBytes(Contract.Line(Id(), name, state) + "\n");
+        byte[] line = new UTF8Encoding(false).GetBytes(Contract.Line(sessions) + "\n");
         socket.Send(line);
     }
 

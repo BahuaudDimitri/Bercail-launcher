@@ -32,17 +32,24 @@ interface CompanionLink {
 }
 
 /**
- * What the screen saver shows: nothing (pixels off), nothing while the PC may come ([Listening]), a session of the
- * PC and what it does, or a word with a line under it.
+ * What the screen saver shows: nothing (pixels off), nothing while the PC may come ([Listening]), the open sessions
+ * of the PC, or a word with a line under it, only for what asks for a gesture.
  */
 sealed interface CompanionScreen {
     data object Dark : CompanionScreen
 
     data object Listening : CompanionScreen
 
-    /** A session on the PC, in the folder [name]. Never [CompanionState.Off], which is dark. */
-    data class Session(val state: CompanionState, val name: String) : CompanionScreen {
-        val word: String get() = state.word.orEmpty()
+    /**
+     * The open sessions of the PC, as it sent them, the most recent first; never empty, never [CompanionState.Off].
+     * The face shows the [lead]: the first that waits for an answer, or else the most recent. [quiet]: the lead
+     * « works » but the PC has said nothing for [QUIET_MINUTES] minutes, so the face no longer believes it.
+     */
+    data class Sessions(val all: List<CompanionMessage>, val quiet: Boolean = false) : CompanionScreen {
+        val lead: CompanionMessage get() = all.firstOrNull { it.state == CompanionState.Wait } ?: all.first()
+
+        /** How many sessions wait for an answer. */
+        val waiting: Int get() = all.count { it.state == CompanionState.Wait }
     }
 
     data class Lit(val title: String, val detail: String) : CompanionScreen
@@ -50,8 +57,9 @@ sealed interface CompanionScreen {
 
 /**
  * The screen saver over time. It starts dark and only listens while the phone lies on its side ([sideways]); stood
- * up, the listening closes and the screen goes dark again. The last message of the PC decides the word; a PC that
- * « works » without news for [QUIET_MINUTES] minutes gives a « ? », since a working session sends news often.
+ * up, the listening closes and the screen goes dark again. The last line of the PC gives the sessions shown; a lead
+ * that « works » without news for [QUIET_MINUTES] minutes turns [CompanionScreen.Sessions.quiet], since a working
+ * session sends news often.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 fun CompanionLink.screen(sideways: Flow<Boolean>): Flow<CompanionScreen> =
@@ -62,9 +70,9 @@ fun CompanionLink.screen(sideways: Flow<Boolean>): Flow<CompanionScreen> =
                 ::after
             ).transformLatest<CompanionScreen, CompanionScreen> { shown ->
                 emit(shown)
-                if (shown is CompanionScreen.Session && shown.state == CompanionState.Work) {
+                if (shown is CompanionScreen.Sessions && shown.lead.state == CompanionState.Work) {
                     delay(QUIET_LIMIT)
-                    emit(CompanionScreen.Lit("?", "${shown.name} · sans nouvelles depuis $QUIET_MINUTES min"))
+                    emit(shown.copy(quiet = true))
                 }
             }
         } else {
@@ -79,14 +87,12 @@ fun CompanionLink.screen(sideways: Flow<Boolean>, enabled: Flow<Boolean>): Flow<
 private fun after(shown: CompanionScreen, event: LinkEvent): CompanionScreen = when (event) {
     LinkEvent.Listening -> if (shown == CompanionScreen.Dark) CompanionScreen.Listening else shown
     LinkEvent.NotAllowed -> NOT_ALLOWED
-    is LinkEvent.Line -> companionMessageOf(event.text)?.let(::screenOf) ?: shown
+    is LinkEvent.Line -> companionSessionsOf(event.text)?.let(::screenOf) ?: shown
 }
 
-/** A line came, so the link listens: « off » goes back to listening in the dark. */
-private fun screenOf(message: CompanionMessage): CompanionScreen = when (message.state) {
-    CompanionState.Off -> CompanionScreen.Listening
-    else -> CompanionScreen.Session(message.state, message.name)
-}
+/** A line came, so the link listens: no open session goes back to listening in the dark. */
+private fun screenOf(sessions: List<CompanionMessage>): CompanionScreen =
+    if (sessions.isEmpty()) CompanionScreen.Listening else CompanionScreen.Sessions(sessions)
 
 /** Minutes without news after which « works » is no longer believed. */
 const val QUIET_MINUTES = 10

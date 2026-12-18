@@ -50,7 +50,7 @@ class CompanionScreenTest {
 
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
 
-        assertThat(shown.last()).isEqualTo(CompanionScreen.Session(CompanionState.Work, "bercail"))
+        assertThat(shown.last()).isEqualTo(one(CompanionState.Work))
         dream.cancel()
     }
 
@@ -62,7 +62,7 @@ class CompanionScreenTest {
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"wait"}""")
 
-        assertThat(shown.last()).isEqualTo(CompanionScreen.Session(CompanionState.Wait, "bercail"))
+        assertThat(shown.last()).isEqualTo(one(CompanionState.Wait))
         dream.cancel()
     }
 
@@ -74,7 +74,7 @@ class CompanionScreenTest {
         link.send("""{"id":"3f9a0c1e","name":"bercail","state":"wait"}""")
         link.send("bonjour")
 
-        assertThat(shown.last()).isEqualTo(CompanionScreen.Session(CompanionState.Wait, "bercail"))
+        assertThat(shown.last()).isEqualTo(one(CompanionState.Wait))
         dream.cancel()
     }
 
@@ -151,7 +151,7 @@ class CompanionScreenTest {
             enabled.value = true
             assertThat(link.listening).isTrue()
             link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
-            assertThat(shown.last()).isEqualTo(CompanionScreen.Session(CompanionState.Work, "bercail"))
+            assertThat(shown.last()).isEqualTo(one(CompanionState.Work))
 
             enabled.value = false
             assertThat(link.listening).isFalse()
@@ -171,8 +171,65 @@ class CompanionScreenTest {
     }
 
     @Test
-    fun `chaque état garde son mot, « a fini » et « a échoué »`() {
-        assertThat(CompanionScreen.Session(CompanionState.Done, "api").word).isEqualTo("a fini")
-        assertThat(CompanionScreen.Session(CompanionState.Fail, "api").word).isEqualTo("a échoué")
+    fun `la liste du PC s'affiche telle quelle, la plus récente d'abord`() = runTest(UnconfinedTestDispatcher()) {
+        val shown = mutableListOf<CompanionScreen>()
+        val dream = launch { link.screen(sideways).collect(shown::add) }
+
+        link.send(
+            """{"sessions":[{"id":"3f9a0c1e","name":"bercail","state":"work"},""" +
+                """{"id":"0000000a","name":"api","state":"done"}]}"""
+        )
+
+        assertThat(shown.last()).isEqualTo(
+            CompanionScreen.Sessions(
+                listOf(
+                    CompanionMessage("3f9a0c1e", "bercail", CompanionState.Work),
+                    CompanionMessage("0000000a", "api", CompanionState.Done)
+                )
+            )
+        )
+        dream.cancel()
     }
+
+    @Test
+    fun `une liste vide du PC éteint l'écran, qui continue d'écouter`() = runTest(UnconfinedTestDispatcher()) {
+        val shown = mutableListOf<CompanionScreen>()
+        val dream = launch { link.screen(sideways).collect(shown::add) }
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+        link.send("""{"sessions":[]}""")
+
+        assertThat(shown.last()).isEqualTo(CompanionScreen.Listening)
+        dream.cancel()
+    }
+
+    @Test
+    fun `celle qui t'attend passe devant, et on sait combien attendent`() {
+        val sessions = CompanionScreen.Sessions(
+            listOf(
+                CompanionMessage("0000000a", "api", CompanionState.Work),
+                CompanionMessage("0000000b", "site", CompanionState.Wait),
+                CompanionMessage("0000000c", "bercail", CompanionState.Wait)
+            )
+        )
+
+        assertThat(sessions.lead.name).isEqualTo("site")
+        assertThat(sessions.waiting).isEqualTo(2)
+    }
+
+    @Test
+    fun `personne n'attend, la plus récente passe devant`() {
+        val sessions = CompanionScreen.Sessions(
+            listOf(
+                CompanionMessage("0000000a", "api", CompanionState.Fail),
+                CompanionMessage("0000000b", "site", CompanionState.Work)
+            )
+        )
+
+        assertThat(sessions.lead.name).isEqualTo("api")
+        assertThat(sessions.waiting).isEqualTo(0)
+    }
+
+    private fun one(state: CompanionState) =
+        CompanionScreen.Sessions(listOf(CompanionMessage("3f9a0c1e", "bercail", state)))
 }

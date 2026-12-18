@@ -39,13 +39,37 @@ static class Tests
         Check("le délai de nouvel essai s'allonge puis s'arrête",
             string.Join(",", Array.ConvertAll(Retry.DelaysSeconds, d => d.ToString())), "0,5,10,30,60");
 
-        Check("la démo fait défiler les quatre visages puis recommence",
-            string.Join(",", new[] { 0, 1, 2, 3, 4 }.Select(Demo.StateAt).ToArray()), "work,wait,done,fail,work");
-        Check("session verrouillée : le téléphone passe au noir", Presence.StateFor("work", true), "off");
-        Check("session déverrouillée : le dernier état revient", Presence.StateFor("wait", false), "wait");
+        List<Entry> one = Sessions.Update(new List<Entry>(), "0000000a", "api", "work");
+        List<Entry> two = Sessions.Update(one, "0000000b", "site", "wait");
+        Check("la liste des sessions part en une ligne, la plus récente d'abord",
+            Contract.Line(two),
+            "{\"sessions\":[{\"id\":\"0000000b\",\"name\":\"site\",\"state\":\"wait\"}," +
+            "{\"id\":\"0000000a\",\"name\":\"api\",\"state\":\"work\"}]}");
+        Check("aucune session : une liste vide", Contract.Line(new List<Entry>()), "{\"sessions\":[]}");
+        Check("une session qui change passe en tête",
+            Names(Sessions.Update(two, "0000000a", "api", "done")), "api done,site wait");
+        Check("« off » retire la session de la liste", Names(Sessions.Update(two, "0000000b", "site", "off")), "api work");
+        List<Entry> many = new List<Entry>();
+        for (int i = 1; i <= 8; i++) many = Sessions.Update(many, "0000000" + i, "s" + i, "work");
+        Check("six sessions au plus, les plus anciennes partent", Names(many),
+            "s8 work,s7 work,s6 work,s5 work,s4 work,s3 work");
+        Check("la liste se garde dans un fichier et se relit à l'identique",
+            Names(Sessions.Read(Sessions.Write(two))), "site wait,api work");
+        Check("une ligne abîmée du fichier est sautée",
+            Names(Sessions.Read("0000000a\tapi\twork\npas une ligne\n0000000b\tsite\tsleep\n")), "api work");
+        Check("la démo montre une session, puis plusieurs, puis recommence",
+            string.Join(" | ", new[] { 0, 3, 4, 6, 8 }.Select(i => Names(Demo.At(i))).ToArray()),
+            "bercail work | bercail fail | bercail work,site work | bercail wait,site wait,api work | bercail work");
+        Check("session verrouillée : le téléphone passe au noir", Presence.Shown(two, true).Count.ToString(), "0");
+        Check("session déverrouillée : la liste revient", Names(Presence.Shown(two, false)), "site wait,api work");
 
         Console.WriteLine(failures == 0 ? "Tous les tests passent." : failures + " test(s) en échec.");
         return failures == 0 ? 0 : 1;
+    }
+
+    static string Names(IList<Entry> sessions)
+    {
+        return string.Join(",", sessions.Select(e => e.Name + " " + e.State).ToArray());
     }
 
     static void Check(string name, string actual, string expected)
