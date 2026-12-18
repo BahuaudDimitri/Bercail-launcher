@@ -32,7 +32,7 @@ class FaceDrawingTest {
 
     @Test
     fun `chaque point tombe sur la matrice, signe montré compris`() {
-        listOf(FaceLook.Busy, FaceLook.Waiting, FaceLook.Failed, FaceLook.Sleepy).forEach { look ->
+        listOf(FaceLook.Busy, FaceLook.Waiting, FaceLook.Failed, FaceLook.Sleepy, FaceLook.Asleep).forEach { look ->
             face(look).play(3f).dots().forEach { dot ->
                 assertThat(onGrid(dot.x), "$look ${dot.x}").isEqualTo(true)
                 assertThat(onGrid(dot.y), "$look ${dot.y}").isEqualTo(true)
@@ -174,6 +174,40 @@ class FaceDrawingTest {
     }
 
     @Test
+    fun `endormi, les yeux sont fermés, plus encore que somnolent, et respirent sans cligner`() {
+        val asleep = face(FaceLook.Asleep).play(2f)
+        val sleepy = face(FaceLook.Sleepy).play(2f)
+
+        assertThat(asleep.dots().size).isLessThan(sleepy.dots().size)
+        assertThat(asleep.dots().size).isGreaterThan(0)
+        assertThat(asleep.shut()).isEqualTo(0f)
+    }
+
+    @Test
+    fun `à l'arrivée, les points partent d'ailleurs dans la matrice et finissent à leur place`() {
+        val placed = face(FaceLook.Asleep).play(1f).dots()
+
+        val start = arriving(placed, 0f)
+        val nearly = arriving(placed, 0.9f)
+
+        assertThat(arriving(placed, 1f)).isEqualTo(placed)
+        assertThat(start.size).isEqualTo(placed.size)
+        assertThat(start.zip(placed).count { (a, b) -> a.x != b.x || a.y != b.y }).isGreaterThan(placed.size / 2)
+        assertThat(start.all { it.color.alpha == 0f }).isEqualTo(true)
+        // One by one: near the end, most have landed, some still fly.
+        val landed = nearly.zip(placed).count { (a, b) -> a == b }
+        assertThat(landed).isGreaterThan(placed.size / 2)
+        assertThat(landed).isLessThan(placed.size)
+    }
+
+    @Test
+    fun `un point part toujours du même endroit d'une image à l'autre`() {
+        val placed = face(FaceLook.Busy).play(1f).dots()
+
+        assertThat(arriving(placed, 0.3f)).isEqualTo(arriving(placed, 0.3f))
+    }
+
+    @Test
     fun `une seule session sans témoin, à partir de deux, un témoin chacune sous les yeux`() {
         fun witnesses(vararg looks: FaceLook) = face(FaceLook.Busy).apply { sessions = looks.toList() }
             .play(0.5f).dots().count { it.y > (PIPS_ROW - 4) * FACE_PITCH }
@@ -198,5 +232,69 @@ class FaceDrawingTest {
         val twice = face(FaceLook.Waiting, blinks = true).play(4f).dots()
 
         assertThat(twice).isEqualTo(once)
+    }
+
+    @Test
+    fun `en relief, le milieu de l'œil brille plus que ses bords`() {
+        val front = Triple(0f, 0f, 1f)
+
+        assertThat(faceShade(0f, 0f, front)).isGreaterThan(faceShade(0.95f, 0f, front))
+        assertThat(faceShade(0f, 0f, front)).isGreaterThan(faceShade(0f, -0.95f, front))
+    }
+
+    @Test
+    fun `en relief, le reflet penche du côté où la lumière vient`() {
+        val fromRight = Triple(0.6f, 0f, 0.8f)
+
+        assertThat(faceShade(0.5f, 0f, fromRight)).isGreaterThan(faceShade(-0.5f, 0f, fromRight))
+    }
+
+    @Test
+    fun `en relief, peu de nuances, pour peu de tracés par image`() {
+        val lit = face(FaceLook.Busy).play(2f).dots()
+
+        assertThat(lit.map { it.color }.toSet().size).isLessThan(6)
+        assertThat(lit.map { it.color.alpha }.toSet().size).isGreaterThan(2)
+    }
+
+    @Test
+    fun `endormi, il fait dodo quelques secondes, puis s'enroule en sphère`() {
+        val asleep = face(FaceLook.Asleep)
+
+        assertThat(asleep.play(DODO_SECONDS - 1f).orb).isEqualTo(0f)
+        assertThat(asleep.play(3f).orb).isEqualTo(1f)
+    }
+
+    @Test
+    fun `la sphère tourne, aucun point ne reste au même endroit`() {
+        val asleep = face(FaceLook.Asleep).play(DODO_SECONDS + 3f)
+        val before = asleep.dots().map { it.x to it.y }
+        val after = asleep.play(2f).dots().map { it.x to it.y }
+
+        assertThat(before.zip(after).count { (a, b) -> a == b }).isLessThan(before.size / 20)
+    }
+
+    @Test
+    fun `réveillée, la sphère éclate puis ses points deviennent les yeux`() {
+        val face = face(FaceLook.Asleep).play(DODO_SECONDS + 3f)
+        val ball = face.dots().maxOf { abs(it.x) }
+
+        face.show(FaceLook.Busy)
+        val burst = face.play(0.4f).dots().maxOf { abs(it.x) }
+        assertThat(burst).isGreaterThan(ball)
+        assertThat(face.play(2f).orb).isEqualTo(0f)
+        assertThat(face.dots().all { onGrid(it.x) && onGrid(it.y) }).isEqualTo(true)
+    }
+
+    @Test
+    fun `la sphère se promène sur l'écran, un peu moins lumineuse que le dodo`() {
+        val face = face(FaceLook.Asleep)
+        val dodo = face.play(2f).dots().maxOf { it.color.alpha }
+        val first = face.play(DODO_SECONDS + 3f).dots()
+        val later = face.play(15f).dots()
+
+        assertThat(abs(later.map { it.x }.average() - first.map { it.x }.average())).isGreaterThan(0.05)
+        assertThat(dodo).isGreaterThan(0.9f)
+        assertThat(later.maxOf { it.color.alpha }).isLessThan(dodo)
     }
 }

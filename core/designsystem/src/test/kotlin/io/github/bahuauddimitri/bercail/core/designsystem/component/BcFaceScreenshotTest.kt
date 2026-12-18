@@ -50,6 +50,9 @@ class BcFaceScreenshotTest {
     fun `somnolent, les yeux mi-clos correspondent à leur capture`() = capture("face_sleepy", BcFaceMood.Sleepy)
 
     @Test
+    fun `endormi, les yeux fermés correspondent à leur capture`() = capture("face_asleep", BcFaceMood.Asleep)
+
+    @Test
     fun `trois sessions dont deux attendent, le nombre et les témoins correspondent à leur capture`() = capture(
         "face_sessions",
         BcFaceMood.Waiting,

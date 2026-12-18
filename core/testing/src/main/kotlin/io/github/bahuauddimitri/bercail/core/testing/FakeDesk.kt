@@ -1,6 +1,8 @@
 package io.github.bahuauddimitri.bercail.core.testing
 
 import io.github.bahuauddimitri.bercail.core.domain.companion.DeskPosture
+import io.github.bahuauddimitri.bercail.core.domain.companion.DeskSide
+import io.github.bahuauddimitri.bercail.core.domain.companion.PhoneSide
 import io.github.bahuauddimitri.bercail.core.domain.companion.ScreenTimeout
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,23 @@ class FakeDeskPosture(lying: Boolean = false) : DeskPosture {
         watched = true
         try {
             emitAll(this@FakeDeskPosture.lying)
+        } finally {
+            watched = false
+        }
+    }
+}
+
+/** The edge the phone lies on, set by hand. The tests see whether it is followed. */
+class FakePhoneSide(side: DeskSide = DeskSide.LeftEdge) : PhoneSide {
+    val current = MutableStateFlow(side)
+
+    var watched = false
+        private set
+
+    override val side: Flow<DeskSide> = flow {
+        watched = true
+        try {
+            emitAll(current)
         } finally {
             watched = false
         }

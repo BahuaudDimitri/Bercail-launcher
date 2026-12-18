@@ -13,6 +13,8 @@ import android.net.Uri
 import android.os.BatteryManager
 import android.provider.Settings
 import io.github.bahuauddimitri.bercail.core.domain.companion.DeskPosture
+import io.github.bahuauddimitri.bercail.core.domain.companion.DeskSide
+import io.github.bahuauddimitri.bercail.core.domain.companion.PhoneSide
 import io.github.bahuauddimitri.bercail.core.domain.companion.ScreenTimeout
 import kotlin.math.abs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,19 +24,25 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /**
- * The phone on the desk, while the home screen shows. Android says when it is plugged in; only then is the
- * accelerometer read, at its slowest pace, to know whether the phone lies on its side. The home screen stays
- * upright, so the turning of the screen cannot tell it.
+ * The phone on the desk. For the home screen, Android says when it is plugged in; only then is the accelerometer
+ * read, at its slowest pace, to know whether the phone lies on its side. For the companion's screen saver, which
+ * Android starts only while charging, the accelerometer alone tells on which edge it lies. Both screens stay upright,
+ * so the turning of the screen cannot tell it.
  */
-class DeviceDeskPosture(context: Context) : DeskPosture {
+class DeviceDeskPosture(context: Context) :
+    DeskPosture,
+    PhoneSide {
     private val context = context.applicationContext
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override val lyingCharging: Flow<Boolean> = charging()
-        .flatMapLatest { plugged -> if (plugged) sideways() else flowOf(false) }
+        .flatMapLatest { plugged -> if (plugged) sides().map { it.lying } else flowOf(false) }
         .distinctUntilChanged()
+
+    override val side: Flow<DeskSide> = sides()
 
     private fun charging(): Flow<Boolean> = callbackFlow {
         val receiver = object : BroadcastReceiver() {
@@ -48,17 +56,17 @@ class DeviceDeskPosture(context: Context) : DeskPosture {
         awaitClose { context.unregisterReceiver(receiver) }
     }.distinctUntilChanged()
 
-    private fun sideways(): Flow<Boolean> = callbackFlow {
+    private fun sides(): Flow<DeskSide> = callbackFlow {
         val sensors = context.getSystemService(SensorManager::class.java)
         val accelerometer = sensors?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         if (sensors == null || accelerometer == null) {
-            trySend(false)
+            trySend(DeskSide.Upright)
             awaitClose {}
             return@callbackFlow
         }
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                trySend(isSideways(event.values[0], event.values[1]))
+                trySend(sideOf(event.values[0], event.values[1]))
             }
 
             override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
@@ -75,6 +83,16 @@ class DeviceDeskPosture(context: Context) : DeskPosture {
  * enough that a phone held at an angle in the hand does not count.
  */
 internal fun isSideways(x: Float, y: Float): Boolean = abs(x) > SIDEWAYS_GRAVITY && abs(x) > abs(y)
+
+/**
+ * The edge the phone lies on. Gravity pulls towards the edge that rests on the desk, and the accelerometer reads the
+ * opposite: [x] positive when the left edge is down, negative when the right one is.
+ */
+internal fun sideOf(x: Float, y: Float): DeskSide = when {
+    !isSideways(x, y) -> DeskSide.Upright
+    x > 0 -> DeskSide.LeftEdge
+    else -> DeskSide.RightEdge
+}
 
 /** In m/s², out of 9.8: about 45 degrees. */
 private const val SIDEWAYS_GRAVITY = 7f

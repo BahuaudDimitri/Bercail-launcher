@@ -16,7 +16,6 @@ import io.github.bahuauddimitri.bercail.core.domain.apps.Phone
 import io.github.bahuauddimitri.bercail.core.domain.apps.dockOf
 import io.github.bahuauddimitri.bercail.core.domain.apps.iconPackShown
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionKit
-import io.github.bahuauddimitri.bercail.core.domain.companion.ScreenRotation
 import io.github.bahuauddimitri.bercail.core.domain.companion.companionSourceLine
 import io.github.bahuauddimitri.bercail.core.domain.companion.napSourceLine
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAppsSource
@@ -69,9 +68,6 @@ data class SettingsUiState(
     /** Whether Bercail may use Bluetooth, which the companion needs to hear the PC. */
     val bluetoothAllowed: Boolean = false,
 
-    /** Whether Android turns the screen with the phone, which the companion needs to know it lies on its side. */
-    val autoRotate: Boolean = true,
-
     /** Whether Bercail may change the screen timeout, for the quick nap. */
     val napAllowed: Boolean = false
 ) {
@@ -79,7 +75,7 @@ data class SettingsUiState(
     val nap: SourceLine get() = napSourceLine(napAllowed)
 
     /** What the companion still needs, as its row says once it is turned on. */
-    val companion: SourceLine get() = companionSourceLine(bluetoothAllowed, autoRotate)
+    val companion: SourceLine get() = companionSourceLine(bluetoothAllowed)
 
     /** The icon pack the dock draws with: the chosen one while it is installed, otherwise none, « Aucun ». */
     val iconPack: IconPack? get() = iconPackShown(settings.iconPack, iconPacks)
@@ -145,7 +141,6 @@ class SettingsViewModel(
     cities: CitySearch,
     mediaApps: MediaAppsSource,
     messages: MessagesSource,
-    rotation: ScreenRotation,
     private val companionKit: CompanionKit = CompanionKit {}
 ) : ViewModel(),
     SettingsActions {
@@ -180,8 +175,7 @@ class SettingsViewModel(
                 bluetoothAllowed = Access.Bluetooth in granted,
                 napAllowed = Access.SystemSettings in granted
             )
-        }.combine(rotation.automatic) { shown, automatic -> shown.copy(autoRotate = automatic) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SettingsUiState())
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SettingsUiState())
 
     override fun onIdleBackground(background: IdleBackground) = change { it.copy(idleBackground = background) }
 

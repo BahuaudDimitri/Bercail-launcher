@@ -15,6 +15,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import io.github.bahuauddimitri.bercail.core.domain.companion.DeskSide
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -86,9 +87,35 @@ class DeviceDeskUiTest {
     }
 
     @Test
+    fun `l'écran de veille sait sur quel bord le téléphone est couché, puis qu'il est relevé`() {
+        val seen = mutableListOf<DeskSide>()
+        val dream = CoroutineScope(Dispatchers.Unconfined)
+        dream.launch { posture.side.collect(seen::add) }
+
+        lay(x = 9.6f, y = 0.8f)
+        lay(x = -9.6f, y = 0.4f)
+        lay(x = 0.5f, y = 9.7f)
+
+        assertThat(seen).containsExactly(DeskSide.LeftEdge, DeskSide.RightEdge, DeskSide.Upright)
+        dream.cancel()
+    }
+
+    @Test
+    fun `la fin du rêve arrête l'accéléromètre`() {
+        val dream = CoroutineScope(Dispatchers.Unconfined)
+        dream.launch { posture.side.collect {} }
+        assertThat(shadowOf(sensors).listeners.size).isEqualTo(1)
+
+        dream.cancel()
+
+        assertThat(shadowOf(sensors).listeners.isEmpty()).isTrue()
+    }
+
+    @Test
     fun `tenu de biais dans la main, le téléphone n'est pas couché`() {
         assertThat(isSideways(x = 5f, y = 8f)).isFalse()
         assertThat(isSideways(x = -9.5f, y = 1f)).isTrue()
+        assertThat(sideOf(x = 5f, y = 8f)).isEqualTo(DeskSide.Upright)
     }
 
     @Test

@@ -3,22 +3,14 @@ package io.github.bahuauddimitri.bercail.core.domain.companion
 import io.github.bahuauddimitri.bercail.core.domain.access.SourceLine
 
 /**
- * The companion in the settings, once it is turned on: Bercail needs Bluetooth to hear the PC ([allowed]), and
- * Android's automatic rotation ([autoRotate]) to know that the phone lies on its side. Without it the screen saver
- * stays dark.
+ * The companion in the settings, once it is turned on: Bercail needs Bluetooth to hear the PC ([allowed]). It knows
+ * the phone lies on its side by itself, Android's automatic rotation on or off.
  */
-fun companionSourceLine(allowed: Boolean, autoRotate: Boolean): SourceLine = when {
+fun companionSourceLine(allowed: Boolean): SourceLine = when {
     !allowed -> SourceLine(
         COMPANION,
         "Toucher pour autoriser · Android range ce droit sous « Appareils à proximité »",
         touchable = true
-    )
-
-    !autoRotate -> SourceLine(
-        COMPANION,
-        "Active la rotation automatique d'Android : " +
-            "sans elle, Bercail ne sait pas que le téléphone est sur le côté",
-        touchable = false
     )
 
     else -> SourceLine(

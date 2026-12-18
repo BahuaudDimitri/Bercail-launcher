@@ -71,8 +71,7 @@ class SettingsUiTest {
                 world.access,
                 world.cities,
                 world.mediaApps,
-                world.messages,
-                world.rotation
+                world.messages
             )
         compose.setContent {
             CompositionLocalProvider(LocalHapticFeedback provides haptics) {
@@ -721,8 +720,7 @@ class SettingsUiTest {
             world.access,
             world.cities,
             world.mediaApps,
-            world.messages,
-            world.rotation
+            world.messages
         )
 
         assertThat(world.apps.apps.subscriptionCount.value).isEqualTo(0)
@@ -798,8 +796,7 @@ class SettingsUiTest {
             world.access,
             world.cities,
             world.mediaApps,
-            world.messages,
-            world.rotation
+            world.messages
         )
 
         assertThat(world.updates.status.subscriptionCount.value).isEqualTo(0)

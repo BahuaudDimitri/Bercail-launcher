@@ -249,8 +249,8 @@ private fun UpdateRow(line: UpdateLine, onProceed: () -> Unit) {
 }
 
 /**
- * The companion of the desk: off by default. Once on, the rows below say what it still needs, Bluetooth or the
- * automatic rotation, and the right to shorten the screen timeout for the quick nap, asked like the other sources.
+ * The companion of the desk: off by default. Once on, the rows below say what it still needs, Bluetooth and the
+ * right to shorten the screen timeout for the quick nap, asked like the other sources.
  */
 @Composable
 private fun CompanionRows(

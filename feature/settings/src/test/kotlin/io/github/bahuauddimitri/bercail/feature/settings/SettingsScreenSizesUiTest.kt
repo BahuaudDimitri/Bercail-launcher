@@ -63,8 +63,7 @@ class SettingsScreenSizesUiTest(size: ScreenSize) {
             world.access,
             world.cities,
             world.mediaApps,
-            world.messages,
-            world.rotation
+            world.messages
         )
         compose.setContent {
             BcTheme { Box(Modifier.fillMaxSize().background(BcColors.base)) { SettingsRoute(settings, onBack = {}) } }
