@@ -336,23 +336,27 @@ static class Radio
         "exit 0"
     };
 
+    /// <summary>
+    /// Le script passe en -EncodedCommand (UTF-16 en base64), pas par l'entrée standard : le StandardInput de
+    /// .NET Framework prend l'encodage de la console et, en UTF-8, écrit un BOM dès Process.Start, que PowerShell lit
+    /// comme le début de la première instruction (exit 7). Ici, aucun encodage de console n'entre en jeu.
+    /// </summary>
+    public static string Arguments()
+    {
+        string script = string.Join("\n", Script);
+        return "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+    }
+
     /// <summary>0 si le Bluetooth a été coupé puis rallumé ; sinon le code de PowerShell.</summary>
     public static int Cycle()
     {
-        ProcessStartInfo start = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -Command -");
+        ProcessStartInfo start = new ProcessStartInfo("powershell.exe", Arguments());
         start.UseShellExecute = false;
-        start.RedirectStandardInput = true;
         start.CreateNoWindow = true;
-        // Le StandardInput de .NET Framework prend l'encodage d'entrée de la console et, en UTF-8, écrit un BOM dès
-        // le lancement : PowerShell le lirait comme le début de la première instruction. D'où un UTF-8 sans BOM.
         try
         {
             using (Process shell = Process.Start(start))
             {
-                using (StreamWriter writer = new StreamWriter(shell.StandardInput.BaseStream, new UTF8Encoding(false)))
-                {
-                    foreach (string line in Script) writer.WriteLine(line);
-                }
                 if (!shell.WaitForExit(30000)) return 5;
                 return shell.ExitCode;
             }
@@ -867,7 +871,7 @@ static class Program
             {
                 input = reader.ReadToEnd();
             }
-            HookMessage message = Hook.Translate(input);
+            HookMessage message = Hook.Translate(input, UnknownLog.Append);
             if (message != null) Relay.EnsureRunningAndSend(message.ToPipeLine());
         }
         catch

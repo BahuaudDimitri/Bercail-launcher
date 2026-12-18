@@ -47,6 +47,29 @@ l'id le début du SHA-256 de la session ou du nom. En mode `hook`, `envoyer.exe`
 dossier directement depuis l'événement Antigravity (`~/.gemini/config/hooks.json`) ou Claude Code
 (`~/.claude/settings.json`), sans jamais envoyer de prompt, de code ni de chemin complet.
 
+## Hooks : ce que Bercail comprend de chaque outil
+
+Le téléphone ne connaît que le contrat ci-dessus. Tout ce qui est propre à un outil (Claude Code, Antigravity…)
+reste ici, dans `Hook.cs` : un adaptateur par outil, avec sa table événement → état.
+
+| Outil | work | wait | done | fail | off |
+|---|---|---|---|---|---|
+| Claude Code | `UserPromptSubmit`, `PreToolUse`, `PostToolUse` (tous outils), `PostToolUseFailure` | `PreToolUse` AskUserQuestion, `PermissionRequest`, `Notification` elicitation | `Stop`, `Interrupt` (Échap) | `StopFailure` | `SessionEnd` |
+| Antigravity | `PreInvocation`, `PreToolUse`, `PostToolUse` ask_question | `PreToolUse` ask_question | `Stop` (annulé compris) | `Stop` en erreur ou à court de budget | |
+
+Antigravity n'a pas d'événement de permission : quand il attend ton feu vert, le visage reste « travaille ». Ses
+sous-agents comptent pour la session de leur parent (`rootConversationId`).
+
+Un événement qu'aucune table ne connaît ne change rien et s'écrit dans `compagnon.inconnus.txt`, à côté du `.exe` :
+l'outil et le nom de l'événement, ou les seules clés du JSON pour un outil inconnu, jamais une valeur. C'est le
+premier endroit où regarder après une mise à jour d'un outil.
+
+Ajouter un outil : une classe `AgentAdapter` dans `Hook.cs` et sa ligne dans `Hook.Adapters`, des tests qui rejouent
+ses vrais événements (copiés de sa doc ou de `compagnon.inconnus.txt`), et son branchement dans `Install.cs`.
+
+L'installeur sauvegarde `settings.json` / `hooks.json` (`.bercail-AAAAMMJJ-HHMMSS.bak`) avant chaque changement.
+Pour Claude Code, il écrit la forme exec (`command` + `args`), sans shell : elle marche avec ou sans Git Bash.
+
 ## Pourquoi du C#
 
 Le Bluetooth de Python sous Windows demande le numéro de canal RFCOMM, qu'Android tire au hasard. Winsock le

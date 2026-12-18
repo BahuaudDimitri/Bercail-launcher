@@ -140,20 +140,16 @@ static class HookConfig
         return "\"" + exePath + "\" hook";
     }
 
-    public static string ClaudeHookCommand(string exePath)
-    {
-        return "\"" + exePath.Replace('\\', '/') + "\" hook";
-    }
-
+    /// <summary>Antigravity lance ses hooks par cmd.exe sous Windows : chemin Windows entre guillemets.</summary>
     public static string MergeAntigravity(string existingJson, string exePath)
     {
         JsonObject root = ParseOrEmpty(existingJson);
-        string command = ClaudeHookCommand(exePath);
+        string command = HookCommand(exePath);
 
         JsonObject entry = new JsonObject();
         entry.Set("PreInvocation", FlatHandlers(command));
-        entry.Set("PreToolUse", GroupedHandlers("ask_question", command));
-        entry.Set("PostToolUse", GroupedHandlers("ask_question", command));
+        entry.Set("PreToolUse", GroupedHandlers(AntigravityAdapter.AskTool, command));
+        entry.Set("PostToolUse", GroupedHandlers(AntigravityAdapter.AskTool, command));
         entry.Set("Stop", FlatHandlers(command));
 
         root.Set(AntigravityHookKey, entry);
@@ -178,15 +174,17 @@ static class HookConfig
         }
         StripBercailFromClaudeHooks(hooks);
 
-        string command = ClaudeHookCommand(exePath);
-        AddClaudeEntry(hooks, "UserPromptSubmit", null, command);
-        AddClaudeEntry(hooks, "PreToolUse", "AskUserQuestion", command);
-        AddClaudeEntry(hooks, "PostToolUse", "AskUserQuestion", command);
-        AddClaudeEntry(hooks, "PermissionRequest", null, command);
-        AddClaudeEntry(hooks, "Notification", null, command);
-        AddClaudeEntry(hooks, "Stop", null, command);
-        AddClaudeEntry(hooks, "StopFailure", null, command);
-        AddClaudeEntry(hooks, "SessionEnd", null, command);
+        AddClaudeEntry(hooks, "UserPromptSubmit", null, exePath);
+        AddClaudeEntry(hooks, "PreToolUse", ClaudeAdapter.AskTool, exePath);
+        // Sans filtre : après chaque outil, la session repasse à « travaille » (permission accordée comprise).
+        AddClaudeEntry(hooks, "PostToolUse", null, exePath);
+        AddClaudeEntry(hooks, "PostToolUseFailure", null, exePath);
+        AddClaudeEntry(hooks, "PermissionRequest", null, exePath);
+        AddClaudeEntry(hooks, "Notification", string.Join("|", ClaudeAdapter.WaitingNotifications), exePath);
+        AddClaudeEntry(hooks, "Stop", null, exePath);
+        AddClaudeEntry(hooks, "StopFailure", null, exePath);
+        AddClaudeEntry(hooks, "Interrupt", null, exePath);
+        AddClaudeEntry(hooks, "SessionEnd", null, exePath);
 
         return Json.Format(root) + "\n";
     }
@@ -236,7 +234,23 @@ static class HookConfig
         return list;
     }
 
-    static void AddClaudeEntry(JsonObject hooks, string eventName, string matcher, string command)
+    /// <summary>
+    /// Forme « exec » de Claude Code (command + args, sans shell) : marche avec ou sans Git Bash. Avec PowerShell,
+    /// la forme texte "C:/…/envoyer.exe" hook serait une erreur de syntaxe et le hook mourrait sans bruit.
+    /// </summary>
+    static JsonObject ClaudeHandler(string exePath)
+    {
+        JsonObject handler = new JsonObject();
+        handler.Set("type", "command");
+        handler.Set("command", exePath);
+        List<object> args = new List<object>();
+        args.Add("hook");
+        handler.Set("args", args);
+        handler.Set("timeout", HookTimeoutSeconds);
+        return handler;
+    }
+
+    static void AddClaudeEntry(JsonObject hooks, string eventName, string matcher, string exePath)
     {
         List<object> eventList = hooks.GetArray(eventName);
         if (eventList == null)
@@ -246,7 +260,9 @@ static class HookConfig
         }
         JsonObject group = new JsonObject();
         if (!string.IsNullOrEmpty(matcher)) group.Set("matcher", matcher);
-        group.Set("hooks", FlatHandlers(command));
+        List<object> handlers = new List<object>();
+        handlers.Add(ClaudeHandler(exePath));
+        group.Set("hooks", handlers);
         eventList.Add(group);
     }
 
@@ -265,9 +281,7 @@ static class HookConfig
                 if (handlers == null) continue;
                 for (int h = handlers.Count - 1; h >= 0; h--)
                 {
-                    JsonObject handler = handlers[h] as JsonObject;
-                    string cmd = handler != null ? handler.GetString("command") : null;
-                    if (IsBercailHookCommand(cmd)) handlers.RemoveAt(h);
+                    if (IsBercailHandler(handlers[h] as JsonObject)) handlers.RemoveAt(h);
                 }
                 if (handlers.Count == 0) groups.RemoveAt(g);
             }
@@ -276,11 +290,16 @@ static class HookConfig
         foreach (string key in emptyEvents) hooks.Remove(key);
     }
 
-    static bool IsBercailHookCommand(string command)
+    /// <summary>Reconnaît la forme exec (args ["hook"]) comme l'ancienne forme texte ("…envoyer.exe" hook).</summary>
+    static bool IsBercailHandler(JsonObject handler)
     {
-        if (string.IsNullOrEmpty(command)) return false;
-        return command.IndexOf("envoyer.exe", StringComparison.OrdinalIgnoreCase) >= 0 &&
-               command.IndexOf("hook", StringComparison.OrdinalIgnoreCase) >= 0;
+        if (handler == null) return false;
+        string command = handler.GetString("command");
+        if (string.IsNullOrEmpty(command) || command.IndexOf("envoyer.exe", StringComparison.OrdinalIgnoreCase) < 0)
+            return false;
+        if (command.IndexOf("hook", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        List<object> args = handler.GetArray("args");
+        return args != null && args.Contains("hook");
     }
 }
 
@@ -506,6 +525,13 @@ static class Installer
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         string existing = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : null;
         string updated = transform(existing);
+        if (existing == updated) return;
+        if (existing != null)
+        {
+            string backup = path + ".bercail-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".bak";
+            File.Copy(path, backup, true);
+            Console.WriteLine("Sauvegarde : " + backup);
+        }
         File.WriteAllText(path, updated, new UTF8Encoding(false));
     }
 
