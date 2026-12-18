@@ -21,7 +21,7 @@ internal data class RippleTarget(val center: Offset, val radius: Float, val base
 
 private data class LightGlint(val x: Float, val y: Float, val halfW: Float, val halfH: Float, val alpha: Float)
 
-private data class BrokenRingStyle(val strokeWidth: Float, val color: Color, val ratioY: Float = 0.88f)
+internal data class BrokenRingStyle(val strokeWidth: Float, val color: Color, val ratioY: Float = 0.88f)
 
 private val LIGHT_GLINTS = listOf(
     LightGlint(0.20f, 0.14f, 0.09f, 0.016f, 0.20f),
@@ -44,16 +44,6 @@ private val GRASS_TUFTS = listOf(
     Offset(0.76f, 0.44f),
     Offset(0.63f, 0.67f),
     Offset(0.21f, 0.86f)
-)
-
-private val RAIN_SPOTS = listOf(
-    Offset(0.21f, 0.11f),
-    Offset(0.73f, 0.15f),
-    Offset(0.39f, 0.24f),
-    Offset(0.14f, 0.29f),
-    Offset(0.81f, 0.34f),
-    Offset(0.55f, 0.59f),
-    Offset(0.22f, 0.83f)
 )
 
 internal fun DrawScope.drawSoftLightGlints(t: Float, ground: BcPondGround) {
@@ -79,6 +69,14 @@ internal fun DrawScope.drawSoftLightGlints(t: Float, ground: BcPondGround) {
             scale(glint.halfW * size.width, glint.halfH * size.height, Offset.Zero)
         }) {
             drawCircle(brush = brush, radius = 1f, center = Offset.Zero)
+        }
+    }
+    if (ground == BcPondGround.WaterDay) {
+        repeat(8) { idx ->
+            val twinkle = max(0f, sin(t * 1.35f + idx * 2.15f) - 0.52f) * 2.08f
+            val sx = ((idx * 47 + 19) % 86 + 7) / 100f * size.width
+            val sy = ((idx * 61 + 23) % 72 + 16) / 100f * size.height
+            drawCircle(Color(0xFFFFFFFF).copy(alpha = twinkle * 0.52f), radius = 1.9f, center = Offset(sx, sy))
         }
     }
 }
@@ -118,7 +116,7 @@ private fun DrawScope.drawCompanionRipples(t: Float, target: RippleTarget, tint:
     }
 }
 
-private fun DrawScope.drawBrokenRing(center: Offset, radius: Float, angleOffset: Float, style: BrokenRingStyle) {
+internal fun DrawScope.drawBrokenRing(center: Offset, radius: Float, angleOffset: Float, style: BrokenRingStyle) {
     val topLeft = Offset(center.x - radius, center.y - radius * style.ratioY)
     val arcSize = Size(radius * 2f, radius * 2f * style.ratioY)
     val stroke = Stroke(width = style.strokeWidth, cap = StrokeCap.Round)
@@ -150,7 +148,8 @@ internal fun DrawScope.drawMeadowDetails(t: Float, wind: Boolean) {
     GRASS_TUFTS.forEachIndexed { idx, norm ->
         val cx = norm.x * size.width
         val cy = norm.y * size.height
-        val lean = (if (wind) sin(t * 2.2f + idx) * 2.6f else sin(t * 0.6f + idx) * 0.5f) * unit
+        val wave = sin(t * 2.4f - norm.x * 4.5f + idx * 0.3f)
+        val lean = (if (wind) wave * 3.8f + 1.4f else sin(t * 0.6f + idx) * 0.55f) * unit
         path.reset()
         listOf(-4.5f to 8.5f, 0.2f to 11.5f, 4.8f to 8.0f).forEach { (dx, h) ->
             path.moveTo(cx + dx * unit * 0.35f, cy)
@@ -166,12 +165,7 @@ internal fun DrawScope.drawMeadowDetails(t: Float, wind: Boolean) {
     }
 }
 
-internal fun DrawScope.drawSnowFootprints(
-    duckCenter: Offset,
-    duckDeg: Float,
-    frogCenter: Offset,
-    frogDeg: Float
-) {
+internal fun DrawScope.drawSnowFootprints(duckCenter: Offset, duckDeg: Float, frogCenter: Offset, frogDeg: Float) {
     val w = size.width
     val printColor = Color(0xFF23324D).copy(alpha = 0.34f)
     val rimColor = Color(0xFFC8D7EE).copy(alpha = 0.18f)
@@ -232,55 +226,5 @@ private fun DrawScope.drawFrogSnowSteps(frogCenter: Offset, frogDeg: Float, prin
                 spoke.width
             )
         }
-    }
-}
-
-private fun DrawScope.drawRainRipples(seconds: Float) {
-    val strokeUnit = size.width * 0.0020f
-    RAIN_SPOTS.forEachIndexed { idx, norm ->
-        val p = ((seconds * 0.42f + idx * 0.37f) % 1f + 1f) % 1f
-        val fade = sin(p * PI).toFloat()
-        val pt = Offset(norm.x * size.width, norm.y * size.height)
-        val radOuter = size.width * (0.025f + p * 0.075f)
-        val outerColor = Color(0xFFD0E3EE).copy(alpha = fade * 0.34f)
-        val innerColor = Color(0xFFD0E3EE).copy(alpha = fade * 0.24f)
-        drawBrokenRing(pt, radOuter, idx * 43f, BrokenRingStyle(strokeUnit, outerColor, ratioY = 0.82f))
-        val innerStyle = BrokenRingStyle(strokeUnit * 0.8f, innerColor, ratioY = 0.82f)
-        drawBrokenRing(pt, radOuter * 0.60f, idx * 43f + 26f, innerStyle)
-    }
-}
-
-internal fun DrawScope.drawPondWeather(seconds: Float, ground: BcPondGround) {
-    when (ground) {
-        BcPondGround.RainWater -> {
-            drawRain(seconds)
-            drawRainRipples(seconds)
-        }
-
-        BcPondGround.WindGrass -> drawGusts(seconds)
-
-        BcPondGround.SnowDusk -> drawSnow(seconds)
-
-        BcPondGround.NightPond -> {
-            drawStars(seconds)
-            repeat(11) { i ->
-                val phase = i * 1.35f
-                val glow = 0.25f + 0.75f * max(0f, sin(seconds * 1.3f + phase))
-                val fx = (0.14f + ((i * 67) % 64) / 100f + sin(seconds * 0.35f + phase) * 0.025f) * size.width
-                val fy = (0.26f + ((i * 43) % 48) / 100f + cos(seconds * 0.28f + phase) * 0.02f) * size.height
-                val center = Offset(fx, fy)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        listOf(Color(0xFFF7E894).copy(alpha = 0.85f * glow), Color.Transparent),
-                        center = center,
-                        radius = 26f
-                    ),
-                    radius = 26f,
-                    center = center
-                )
-            }
-        }
-
-        BcPondGround.WaterDay, BcPondGround.GrassClear -> Unit
     }
 }

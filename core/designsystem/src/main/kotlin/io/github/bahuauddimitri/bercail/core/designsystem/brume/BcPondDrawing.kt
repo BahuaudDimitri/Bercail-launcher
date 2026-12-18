@@ -156,9 +156,8 @@ internal fun DrawScope.drawPond(frame: PondFrame, sprites: PondSprites, rightVei
     val palette = PALETTES.getValue(frame.ground)
     val spot = SAFE_SPOTS[((frame.spotIndex % SAFE_SPOTS.size) + SAFE_SPOTS.size) % SAFE_SPOTS.size]
     drawRect(Brush.verticalGradient(listOf(palette.top, palette.mid, palette.bottom)))
-    drawMomentWash(frame.ground, frame.moment)
-
     val t = frame.seconds
+    drawPondAmbientLight(t, frame.ground, frame.moment)
     drawSoftLightGlints(t, frame.ground)
 
     val waterScale = if (palette.isWater) 1f else 0f
@@ -237,23 +236,6 @@ private fun DrawScope.drawPondVeils(rightVeil: Boolean) {
         ),
         topLeft = Offset(startX, 0f),
         size = size.copy(width = rightW)
-    )
-}
-
-private fun DrawScope.drawMomentWash(ground: BcPondGround, moment: BcMoment) {
-    if (ground == BcPondGround.NightPond) return
-    val muted = ground == BcPondGround.RainWater || ground == BcPondGround.SnowDusk
-    val (tint, alpha, cx) = when (moment) {
-        BcMoment.Morning -> Triple(Color(0xFFFFC99B), if (muted) 0.04f else 0.12f, 0.18f)
-        BcMoment.Day -> Triple(Color(0xFFD8F7EA), if (muted) 0.03f else 0.08f, 0.50f)
-        BcMoment.Evening -> Triple(Color(0xFFD3B4FF), if (muted) 0.05f else 0.12f, 0.78f)
-    }
-    val center = Offset(size.width * cx, size.height * 0.16f)
-    val radius = size.width * 0.95f
-    drawCircle(
-        brush = Brush.radialGradient(listOf(tint.copy(alpha = alpha), Color.Transparent), center, radius),
-        radius = radius,
-        center = center
     )
 }
 
