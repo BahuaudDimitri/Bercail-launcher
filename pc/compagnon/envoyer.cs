@@ -477,6 +477,7 @@ sealed class Session : IDisposable
 static class Relay
 {
     public const string StopCommand = "__quit__";
+    public const string ClearCommand = "__vider__";
     public const int RefreshSeconds = 60;
 
     static readonly object Gate = new object();
@@ -552,6 +553,15 @@ static class Relay
     public static bool StopRunning()
     {
         return TrySendToPipe(StopCommand, 200);
+    }
+
+    /// <summary>
+    /// Passe par le relais s'il tourne, sans jamais le lancer. Le relais tient la connexion au téléphone : une
+    /// seconde connexion échouerait (AddressAlreadyInUse) et sa liste écraserait la nôtre.
+    /// </summary>
+    public static bool TrySend(string line)
+    {
+        return TrySendToPipe(line, 200);
     }
 
     static void StartDetached()
@@ -666,6 +676,17 @@ static class Relay
                             }
                             Signal.Set();
                             return;
+                        }
+                        if (line == ClearCommand)
+                        {
+                            lock (Gate)
+                            {
+                                sessions = new List<Entry>();
+                                try { Program.Store(sessions); } catch { }
+                                if (!locked) pendingLine = Contract.Line(sessions);
+                            }
+                            Signal.Set();
+                            continue;
                         }
                         string[] parts = line.Split('\t');
                         if (parts.Length != 3 || parts[0].Length != 8 || !Contract.IsState(parts[2])) continue;
@@ -918,7 +939,13 @@ static class Program
     static int Once(string state, string name, string session)
     {
         string folder = name ?? DefaultName();
-        List<Entry> sessions = Sessions.Update(Stored(), Contract.IdOf(session ?? folder), folder, state);
+        string id = Contract.IdOf(session ?? folder);
+        if (Relay.TrySend(new HookMessage(id, folder, state).ToPipeLine()))
+        {
+            Console.WriteLine("Confié au relais, qui tient la connexion au téléphone.");
+            return 0;
+        }
+        List<Entry> sessions = Sessions.Update(Stored(), id, folder, state);
         Store(sessions);
         return SendOnce(sessions);
     }
@@ -926,6 +953,11 @@ static class Program
     /// <summary>Oublie toutes les sessions : le téléphone passe au noir.</summary>
     static int Clear()
     {
+        if (Relay.TrySend(Relay.ClearCommand))
+        {
+            Console.WriteLine("Confié au relais : le téléphone passe au noir.");
+            return 0;
+        }
         List<Entry> none = new List<Entry>();
         Store(none);
         return SendOnce(none);

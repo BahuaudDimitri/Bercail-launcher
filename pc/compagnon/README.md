@@ -26,7 +26,7 @@ Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth 
 | `envoyer.exe work` (ou `wait`, `done`, `fail`, `off`) | Change l'état de la session du dossier courant (`off` la retire), puis envoie toute la liste et ferme la connexion. Sans réponse, nouvel essai après 5, 10, 30 et 60 s, puis abandon |
 | `envoyer.exe wait api` | La même chose pour la session nommée `api` : plusieurs noms, plusieurs sessions |
 | `envoyer.exe wait api <session_id>` | Pour les hooks, plus tard : l'id vient de la vraie session (son SHA-256), le nom reste celui du dossier |
-| `envoyer.exe vider` | Oublie toutes les sessions : le téléphone passe au noir |
+| `envoyer.exe vider` | Oublie toutes les sessions : le téléphone passe au noir. Si le relais tourne, `vider` comme `work`, `wait`… passent par lui, qui tient déjà la connexion |
 | `envoyer.exe` | Connexion gardée ouverte : `1`, `2`, `3` choisissent une session, puis `w` travaille, `a` t'attend, `f` a fini, `e` a échoué, `o` fermée, `q` quitter |
 | `envoyer.exe demo` (ou `demo 5`) | Une session et ses quatre visages, puis deux et trois sessions (témoins, celle qui attend devant, leur nombre), 8 s par étape, 3 tours, puis noir. Comme `envoyer.exe` seul, réessaie la première connexion après 5, 10, 30 et 60 s |
 | `envoyer.exe essai 20` | 20 envois alternés work / wait, un toutes les 3 s, connexion ouverte, avec le temps de chacun |
