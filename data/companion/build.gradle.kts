@@ -62,7 +62,7 @@ androidComponents {
             val testKit = registerKitZip("packageCompanionPcKit$testSuffix")
             hostTest.sources.assets?.addGeneratedSourceDirectory(
                 testKit,
-                PackageCompanionKitTask::outputDirectory,
+                PackageCompanionKitTask::outputDirectory
             )
         }
     }
