@@ -287,9 +287,14 @@ class FaceDrawingTest {
     }
 
     @Test
-    fun `endormi, le visage est plus sombre qu'éveillé`() {
-        val asleep = face(FaceLook.Asleep).play(2f).dots().maxOf { it.color.alpha }
+    fun `la sphère se promène sur l'écran, un peu moins lumineuse que le dodo`() {
+        val face = face(FaceLook.Asleep)
+        val dodo = face.play(2f).dots().maxOf { it.color.alpha }
+        val first = face.play(DODO_SECONDS + 3f).dots()
+        val later = face.play(15f).dots()
 
-        assertThat(asleep).isLessThan(0.5f)
+        assertThat(abs(later.map { it.x }.average() - first.map { it.x }.average())).isGreaterThan(0.05)
+        assertThat(dodo).isGreaterThan(0.9f)
+        assertThat(later.maxOf { it.color.alpha }).isLessThan(dodo)
     }
 }

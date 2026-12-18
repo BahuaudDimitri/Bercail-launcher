@@ -202,7 +202,13 @@ internal class FaceMotion(
     private val value = REST.copyOf().also { it.setColor(colorOf(look)) }
     private val speed = FloatArray(P.SIZE)
     private val flyers = flyers(random)
-    private val orbDots = orbDots(Random(seed + 1))
+    private val orbRandom = Random(seed + 1)
+    private val orbDots = orbDots(orbRandom)
+    private val drift = FloatArray(DRIFT_WAVES) { orbRandom.nextFloat() * 2f * PI.toFloat() }
+    private var spin = 0f
+    private var sparkle = -1
+    private var sparkleAt = -9f
+    private var nextSparkle = 3f
 
     /** How far the face has curled into its resting sphere, from 0 (a face) to 1 (the sphere). */
     var orb = 0f
@@ -290,9 +296,7 @@ internal class FaceMotion(
             speed[i] += ((target[i] - value[i]) * stiffness - speed[i] * damping) * dt
             value[i] += speed[i] * dt
         }
-        val curling = look == FaceLook.Asleep && since > DODO_SECONDS
-        orb = (orb + if (curling) dt / ORB_CURL else -dt / ORB_WAKE).coerceIn(0f, 1f)
-        dim += ((if (look == FaceLook.Asleep) ASLEEP_DIM else 1f) - dim) * min(1f, dt * DIM_RATE)
+        rest(dt)
         blinkAndGlance(dt)
         turnWork()
         val sign = signTime()
@@ -303,6 +307,21 @@ internal class FaceMotion(
             val wanted = if (sign) signOf(eye) else null
             if (wanted != null) shown[eye] = wanted
             morph[eye] = (morph[eye] + if (wanted != null) dt / MORPH_IN else -dt / MORPH_OUT).coerceIn(0f, 1f)
+        }
+    }
+
+    /** Asleep: the dodo curls into the sphere after a while, dims, and the sphere turns, wanders and glints. */
+    private fun rest(dt: Float) {
+        val curling = look == FaceLook.Asleep && since > DODO_SECONDS
+        orb = (orb + if (curling) dt / ORB_CURL else -dt / ORB_WAKE).coerceIn(0f, 1f)
+        val asleepDim = ASLEEP_DIM + (ORB_DIM - ASLEEP_DIM) * orb
+        dim += ((if (look == FaceLook.Asleep) asleepDim else 1f) - dim) * min(1f, dt * DIM_RATE)
+        spin += dt * ORB_SPIN * (1f + SPIN_SWAY * wave(0))
+        nextSparkle -= dt
+        if (orb > 0f && nextSparkle < 0f) {
+            sparkle = orbRandom.nextInt(orbDots.size)
+            sparkleAt = clock
+            nextSparkle = SPARKLE_MIN + orbRandom.nextFloat() * SPARKLE_SPREAD
         }
     }
 
@@ -498,9 +517,11 @@ internal class FaceMotion(
      */
     private fun MutableList<FaceDot>.sphere(eyes: List<FaceDot>) {
         if (eyes.isEmpty()) return
-        val turn = clock * ORB_SPIN
-        val lean = ORB_LEAN + sin(clock * 0.4f) * 0.12f
-        val radius = ORB_RADIUS * (1f + 0.035f * sin(clock * 2f * PI.toFloat() / BREATH_SECONDS))
+        val turn = spin
+        val lean = ORB_LEAN + LEAN_SWAY * wave(1)
+        val radius = ORB_RADIUS * (1f + 0.035f * sin(clock * 2f * PI.toFloat() / BREATH_SECONDS) + PULSE_SWAY * wave(2))
+        val (cx, cy) = orbCenter()
+        val flash = max(0f, 1f - (clock - sparkleAt) / SPARKLE_SECONDS)
         val color = color()
         val asleep = look == FaceLook.Asleep
         orbDots.forEachIndexed { n, d ->
@@ -509,14 +530,12 @@ internal class FaceMotion(
             val y = d.y * cos(lean) - z1 * sin(lean)
             val z = d.y * sin(lean) + z1 * cos(lean)
             val near = (z + 1f) / 2f
-            val shade =
-                (
-                    min(RELIEF_STEPS - 1, ((ORB_FAINT + (1f - ORB_FAINT) * near.pow(1.6f)) * RELIEF_STEPS).toInt()) +
-                        0.5f
-                    ) / RELIEF_STEPS
-            val sx = x1 * radius
-            val sy = ORB_Y + y * radius
-            val sr = FACE_PITCH * (0.16f + 0.26f * near)
+            val glint = if (n == sparkle) flash else 0f
+            val lit = max(ORB_FAINT + (1f - ORB_FAINT) * near.pow(1.6f), glint)
+            val shade = (min(RELIEF_STEPS - 1, (lit * RELIEF_STEPS).toInt()) + 0.5f) / RELIEF_STEPS
+            val sx = cx + x1 * radius
+            val sy = cy + y * radius
+            val sr = FACE_PITCH * (0.16f + 0.26f * near + SPARKLE_GROW * glint)
             val eye = eyes[n * eyes.size / orbDots.size]
             if (asleep) {
                 // Curling: from its place on the shut eyes, along an arc, to its place on the ball.
@@ -738,12 +757,22 @@ internal class FaceMotion(
                 add(FaceGlow(side * 0.44f + value[P.X], value[P.LIFT] + value[P.Y], 0.5f, 0f, 0.45f * dim * eyes))
             }
         }
-        if (orb > 0f) add(FaceGlow(0f, ORB_Y, ORB_RADIUS * 1.6f, 0f, 0.45f * dim * orb))
+        if (orb > 0f) {
+            val (cx, cy) = orbCenter()
+            add(FaceGlow(cx, cy, ORB_RADIUS * 1.6f, 0f, 0.45f * dim * orb))
+        }
         if (ring < RING_SECONDS) {
             val r = 0.15f + ring * 1.1f
             add(FaceGlow(0f, value[P.LIFT], r + 0.05f, max(0f, r - 0.14f), 0.9f * (1f - ring / RING_SECONDS)))
         }
     }
+
+    /** A slow wandering value from -1 to 1: two waves of unrelated speeds, each shifted by the face's own luck. */
+    private fun wave(k: Int): Float =
+        (sin(clock * DRIFT_SPEEDS[k * 2] + drift[k * 2]) + sin(clock * DRIFT_SPEEDS[k * 2 + 1] + drift[k * 2 + 1])) / 2f
+
+    /** Where the sphere floats: it wanders slowly across the face, so that no part of the screen stays lit. */
+    private fun orbCenter(): Pair<Float, Float> = DRIFT_X * wave(3) to ORB_Y + DRIFT_Y * wave(4)
 
     private companion object {
         const val MAX_FRAME = 0.25f
@@ -876,8 +905,28 @@ private const val BURST_Y = 0.4f
 private const val FLY_FROM = 0.3f
 private const val FLY_SPAN = 0.45f
 
-/** A sleeping face is dimmed, and lights up again over about a second when it wakes. */
-private const val ASLEEP_DIM = 0.4f
+/**
+ * Chance in the sphere: it turns faster or slower, leans, swells a little and wanders across the face, each along
+ * two slow waves of its own; now and then one of its dots glints.
+ */
+private const val DRIFT_WAVES = 10
+private val DRIFT_SPEEDS = floatArrayOf(0.21f, 0.53f, 0.17f, 0.41f, 0.29f, 0.67f, 0.071f, 0.19f, 0.093f, 0.23f)
+private const val SPIN_SWAY = 0.7f
+private const val LEAN_SWAY = 0.3f
+private const val PULSE_SWAY = 0.04f
+private const val DRIFT_X = 0.45f
+private const val DRIFT_Y = 0.08f
+private const val SPARKLE_MIN = 1.5f
+private const val SPARKLE_SPREAD = 4f
+private const val SPARKLE_SECONDS = 0.6f
+private const val SPARKLE_GROW = 0.15f
+
+/**
+ * The dodo lasts a few seconds only, so it stays fully lit. The sphere may stay half an hour: it is dimmed a little,
+ * since even wandering it keeps lighting the same band of the OLED screen, and lights up again when it wakes.
+ */
+private const val ASLEEP_DIM = 1f
+private const val ORB_DIM = 0.75f
 private const val DIM_RATE = 3f
 
 /** Shut eyes: a thin line of dots, as in the mock-up. */
