@@ -3,6 +3,7 @@ package io.github.bahuauddimitri.bercail.data.companion
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -59,10 +60,8 @@ class CompanionKitUiTest {
             assertThat(size).isGreaterThan(0L)
         } ?: error("Aucun curseur retourné")
 
-        provider.openFile(kitUri, "r").use { fd ->
-            ZipInputStream(fd.createInputStream()).use { zip ->
-                assertThat(zip.nextEntry).isNotNull()
-            }
+        ZipInputStream(ParcelFileDescriptor.AutoCloseInputStream(provider.openFile(kitUri, "r"))).use { zip ->
+            assertThat(zip.nextEntry).isNotNull()
         }
     }
 
