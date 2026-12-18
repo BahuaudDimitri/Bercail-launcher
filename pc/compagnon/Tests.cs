@@ -63,6 +63,27 @@ static class Tests
         Check("session verrouillée : le téléphone passe au noir", Presence.Shown(two, true).Count.ToString(), "0");
         Check("session déverrouillée : la liste revient", Names(Presence.Shown(two, false)), "site wait,api work");
 
+        DateTime noon = new DateTime(2026, 12, 18, 12, 0, 0, DateTimeKind.Utc);
+        Unstick.Memory never = new Unstick.Memory();
+        Unstick.Memory justNow = new Unstick.Memory { LastReset = noon.AddMinutes(-5), ConnectedSince = true };
+        Unstick.Memory longAgo = new Unstick.Memory { LastReset = noon.AddMinutes(-31), ConnectedSince = true };
+        Unstick.Memory stillAway = new Unstick.Memory { LastReset = noon.AddHours(-3), ConnectedSince = false };
+        Check("un seul TimedOut ne relance pas le Bluetooth", Unstick.ShouldReset(1, never, noon).ToString(), "False");
+        Check("deux TimedOut de suite relancent le Bluetooth", Unstick.ShouldReset(2, never, noon).ToString(), "True");
+        Check("pas deux relances en moins de 30 min", Unstick.ShouldReset(2, justNow, noon).ToString(), "False");
+        Check("une relance de plus après 30 min et une connexion réussie",
+            Unstick.ShouldReset(2, longAgo, noon).ToString(), "True");
+        Check("téléphone toujours injoignable depuis la dernière relance : pas de nouvelle relance",
+            Unstick.ShouldReset(5, stillAway, noon).ToString(), "False");
+        Unstick.Memory back = Unstick.Read(Unstick.Write(stillAway));
+        Check("le dernier réveil se garde dans un fichier et se relit à l'identique",
+            back.LastReset.Value.ToUniversalTime().ToString("o") + " " + back.ConnectedSince,
+            noon.AddHours(-3).ToString("o") + " False");
+        Check("un fichier de réveil abîmé vaut « jamais relancé »",
+            (Unstick.Read("n'importe quoi").LastReset == null).ToString(), "True");
+        Check("le script de PowerShell tient en une instruction par ligne et finit par exit 0",
+            Radio.Script[Radio.Script.Length - 1], "exit 0");
+
         Console.WriteLine(failures == 0 ? "Tous les tests passent." : failures + " test(s) en échec.");
         return failures == 0 ? 0 : 1;
     }

@@ -209,6 +209,155 @@ static class Retry
 }
 
 /// <summary>
+/// Le Bluetooth du PC (adaptateur Intel) se bloque parfois : chaque essai finit en TimedOut à 5 s alors que le
+/// téléphone écoute, jusqu'à ce qu'on le coupe et le rallume. Après deux TimedOut de suite, le programme le fait
+/// lui-même : une seule fois tant qu'aucune connexion n'a réussi (téléphone vraiment absent : pas de relance en
+/// boucle), et au plus une fois par 30 min. Ça coupe aussi un casque Bluetooth 2 à 3 s.
+/// </summary>
+static class Unstick
+{
+    public const int TimeoutsBeforeReset = 2;
+    public static readonly TimeSpan MinimumGap = TimeSpan.FromMinutes(30);
+    const string StateFile = "compagnon.reveil.txt";
+
+    static int timeouts;
+
+    /// <summary>Le dernier réveil et si une connexion a réussi depuis, gardés d'un lancement à l'autre.</summary>
+    public sealed class Memory
+    {
+        public DateTime? LastReset;
+        public bool ConnectedSince = true;
+    }
+
+    public static bool ShouldReset(int consecutiveTimeouts, Memory memory, DateTime now)
+    {
+        if (consecutiveTimeouts < TimeoutsBeforeReset) return false;
+        if (memory.LastReset == null) return true;
+        return memory.ConnectedSince && now - memory.LastReset.Value >= MinimumGap;
+    }
+
+    public static string Write(Memory memory)
+    {
+        string when = memory.LastReset == null ? "-" : memory.LastReset.Value.ToString("o");
+        return when + "\t" + (memory.ConnectedSince ? "1" : "0") + "\n";
+    }
+
+    public static Memory Read(string text)
+    {
+        Memory memory = new Memory();
+        string[] parts = text.Trim().Split('\t');
+        DateTime when;
+        if (parts.Length == 2 && DateTime.TryParse(parts[0], null, System.Globalization.DateTimeStyles.RoundtripKind, out when))
+        {
+            memory.LastReset = when;
+            memory.ConnectedSince = parts[1] == "1";
+        }
+        return memory;
+    }
+
+    /// <summary>Une connexion a réussi : le prochain blocage pourra relancer le Bluetooth.</summary>
+    public static void Succeeded()
+    {
+        timeouts = 0;
+        Memory memory = Load();
+        if (memory.ConnectedSince) return;
+        memory.ConnectedSince = true;
+        Save(memory);
+    }
+
+    /// <summary>Un essai raté : au deuxième TimedOut de suite, le Bluetooth du PC est relancé si c'est permis.</summary>
+    public static void Failed(SocketException e)
+    {
+        if (e.SocketErrorCode != SocketError.TimedOut)
+        {
+            timeouts = 0;
+            return;
+        }
+        timeouts++;
+        Memory memory = Load();
+        DateTime now = DateTime.UtcNow;
+        if (!ShouldReset(timeouts, memory, now)) return;
+        timeouts = 0;
+        Save(new Memory { LastReset = now, ConnectedSince = false });
+        Console.WriteLine("Le Bluetooth du PC semble bloqué : je le coupe et le rallume…");
+        Cycle();
+    }
+
+    /// <summary>« envoyer.exe reveil » : coupe et rallume le Bluetooth du PC, à la demande.</summary>
+    public static int Cycle()
+    {
+        int code = Radio.Cycle();
+        Console.WriteLine(code == 0 ? "Bluetooth du PC relancé." :
+            "Impossible de relancer le Bluetooth du PC (code " + code + ") : coupe-le et rallume-le à la main.");
+        return code == 0 ? 0 : 4;
+    }
+
+    static string FilePath()
+    {
+        return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, StateFile);
+    }
+
+    static Memory Load()
+    {
+        return File.Exists(FilePath()) ? Read(File.ReadAllText(FilePath())) : new Memory();
+    }
+
+    static void Save(Memory memory)
+    {
+        File.WriteAllText(FilePath(), Write(memory));
+    }
+}
+
+/// <summary>
+/// Couper et rallumer le Bluetooth du PC, sans droits d'administrateur : l'API Radio de Windows, appelée par
+/// PowerShell (le csc.exe de .NET Framework 4 ne sait pas l'appeler seul). Le script passe par l'entrée de
+/// PowerShell, une ligne par instruction, et rien n'est écrit sur le disque.
+/// </summary>
+static class Radio
+{
+    public static readonly string[] Script =
+    {
+        "$ErrorActionPreference = 'Stop'",
+        "Add-Type -AssemblyName System.Runtime.WindowsRuntime",
+        "$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]",
+        "$null = [Windows.Devices.Radios.Radio,Windows.System.Devices,ContentType=WindowsRuntime]",
+        "$status = [Windows.Devices.Radios.RadioAccessStatus]",
+        "$t = $asTask.MakeGenericMethod($status).Invoke($null, @([Windows.Devices.Radios.Radio]::RequestAccessAsync())); $null = $t.Wait(-1)",
+        "$t = $asTask.MakeGenericMethod([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]).Invoke($null, @([Windows.Devices.Radios.Radio]::GetRadiosAsync())); $null = $t.Wait(-1)",
+        "$bt = @($t.Result | Where-Object { $_.Kind -eq 'Bluetooth' })",
+        "if ($bt.Count -eq 0) { exit 2 }",
+        "foreach ($r in $bt) { $t = $asTask.MakeGenericMethod($status).Invoke($null, @($r.SetStateAsync('Off'))); $null = $t.Wait(-1); if ($t.Result -ne 'Allowed') { exit 3 } }",
+        "Start-Sleep -Seconds 2",
+        "foreach ($r in $bt) { $t = $asTask.MakeGenericMethod($status).Invoke($null, @($r.SetStateAsync('On'))); $null = $t.Wait(-1) }",
+        "Start-Sleep -Seconds 3",
+        "exit 0"
+    };
+
+    /// <summary>0 si le Bluetooth a été coupé puis rallumé ; sinon le code de PowerShell.</summary>
+    public static int Cycle()
+    {
+        ProcessStartInfo start = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -Command -");
+        start.UseShellExecute = false;
+        start.RedirectStandardInput = true;
+        start.CreateNoWindow = true;
+        try
+        {
+            using (Process shell = Process.Start(start))
+            {
+                foreach (string line in Script) shell.StandardInput.WriteLine(line);
+                shell.StandardInput.Close();
+                if (!shell.WaitForExit(30000)) return 5;
+                return shell.ExitCode;
+            }
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return 6;
+        }
+    }
+}
+
+/// <summary>
 /// Le mode démo : les quatre visages d'une session, puis plusieurs sessions (témoins sous les yeux, celle qui
 /// attend devant, leur nombre quand plusieurs attendent), en boucle.
 /// </summary>
@@ -323,6 +472,7 @@ static class Program
             if (args.Length == 1 && args[0] == "--test") return Tests.Run();
             if (args.Length == 0) return Interactive();
             if (args[0] == "essai") return Trial(args.Length > 1 ? int.Parse(args[1]) : 20);
+            if (args[0] == "reveil") return Unstick.Cycle();
             if (args[0] == "demo") return RunDemo(args.Length > 1 ? int.Parse(args[1]) : 3);
             if (args[0] == "vider") return Clear();
             if (Contract.IsState(args[0])) return Once(args[0], args.Length > 1 ? args[1] : null, args.Length > 2 ? args[2] : null);
@@ -343,6 +493,7 @@ static class Program
         Console.WriteLine("envoyer.exe                                 garde la connexion ouverte : 1, 2, 3, w, a, f, e, o, q");
         Console.WriteLine("envoyer.exe essai [20]                      alterne work et wait, une fois toutes les 3 s");
         Console.WriteLine("envoyer.exe demo [3]                        une session, puis plusieurs, 8 s par étape, 3 tours");
+        Console.WriteLine("envoyer.exe reveil                          coupe et rallume le Bluetooth du PC");
         Console.WriteLine("envoyer.exe --test                          joue les tests du contrat");
         Console.WriteLine("L'adresse Bluetooth du téléphone se met dans " + AddressFile + ", à côté du .exe.");
         return 1;
@@ -414,6 +565,7 @@ static class Program
                 using (Socket socket = Bluetooth.Connect(address))
                 {
                     long connected = clock.ElapsedMilliseconds;
+                    Unstick.Succeeded();
                     Send(socket, sessions);
                     Console.WriteLine("Envoyé " + Describe(sessions) + " : connexion " + connected + " ms, total " +
                         clock.ElapsedMilliseconds + " ms.");
@@ -424,6 +576,7 @@ static class Program
             {
                 Console.WriteLine("Le téléphone ne répond pas (" + e.SocketErrorCode + ", " + clock.ElapsedMilliseconds +
                     " ms). Est-il en charge, sur le côté, l'écran de veille lancé ?");
+                Unstick.Failed(e);
             }
         }
         Console.WriteLine("Abandon jusqu'au prochain envoi.");
@@ -516,6 +669,7 @@ static class Program
             try
             {
                 Socket socket = Bluetooth.Connect(address);
+                Unstick.Succeeded();
                 Console.WriteLine("Première connexion : " + clock.ElapsedMilliseconds + " ms.");
                 return socket;
             }
@@ -524,6 +678,7 @@ static class Program
                 last = e;
                 Console.WriteLine("Le téléphone ne répond pas (" + e.SocketErrorCode + ", " + clock.ElapsedMilliseconds +
                     " ms). Est-il en charge, sur le côté, l'écran de veille lancé ?");
+                Unstick.Failed(e);
             }
         }
         Console.WriteLine("Abandon.");

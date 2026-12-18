@@ -27,6 +27,7 @@ Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth 
 | `envoyer.exe` | Connexion gardée ouverte : `1`, `2`, `3` choisissent une session, puis `w` travaille, `a` t'attend, `f` a fini, `e` a échoué, `o` fermée, `q` quitter |
 | `envoyer.exe demo` (ou `demo 5`) | Une session et ses quatre visages, puis deux et trois sessions (témoins, celle qui attend devant, leur nombre), 8 s par étape, 3 tours, puis noir. Comme `envoyer.exe` seul, réessaie la première connexion après 5, 10, 30 et 60 s |
 | `envoyer.exe essai 20` | 20 envois alternés work / wait, un toutes les 3 s, connexion ouverte, avec le temps de chacun |
+| `envoyer.exe reveil` | Coupe et rallume le Bluetooth du PC (2 s coupé), sans droits d'administrateur |
 | `envoyer.exe --test` | Les tests du contrat |
 
 Avec la connexion gardée ouverte (`envoyer.exe` seul ou `demo`), verrouiller la session Windows (Win + L) met le
@@ -46,5 +47,5 @@ L'UUID est le même que `COMPANION_SERVICE` dans `:data:companion`.
 
 | Symptôme | Remède |
 |---|---|
-| `TimedOut` au bout de ~5 s, même téléphone en veille avec le point gris (debug) | Couper puis rallumer le Bluetooth du PC (paramètres rapides). Vu le 18 déc. : l'adaptateur Intel restait bloqué pour le Bluetooth classique, la souris et le clavier (basse consommation) marchaient encore |
+| `TimedOut` au bout de ~5 s, même téléphone en veille avec le point gris (debug) | Le programme le fait seul : au deuxième `TimedOut` de suite, il coupe et rallume le Bluetooth du PC (un casque Bluetooth coupe 2 à 3 s), une seule fois tant qu'aucune connexion ne réussit, au plus une fois par 30 min (gardé dans `compagnon.reveil.txt`). À la main : `envoyer.exe reveil` ou les paramètres rapides. Vu le 18 déc. : l'adaptateur Intel restait bloqué pour le Bluetooth classique, la souris et le clavier (basse consommation) marchaient encore |
 | Pas de point gris sur l'écran de veille (debug) | Le téléphone n'écoute pas : compagnon activé dans les réglages Bercail, en charge, sur le côté, rotation auto |
