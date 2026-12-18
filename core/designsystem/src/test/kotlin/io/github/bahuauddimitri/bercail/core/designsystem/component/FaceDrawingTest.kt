@@ -1,22 +1,29 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.component
 
+import androidx.compose.ui.graphics.Color
 import assertk.assertThat
-import assertk.assertions.isCloseTo
 import assertk.assertions.isEqualTo
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isLessThan
+import assertk.assertions.isNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Test
 
-/** The companion's face, as dots on a matrix: what each look lights, and when an eye turns into its sign. */
+/** The companion's face, as dots on a matrix: what each look lights, how it moves, when an eye turns into a sign. */
 class FaceDrawingTest {
-    private fun dots(look: FaceLook, since: Float = 0f, blink: Float = 0f) =
-        faceDots(facePose(look, since, before = null), look, since, blink)
+    private val colors = FaceColors(accent = Color(0xFFF6C28B))
+
+    private fun face(look: FaceLook, blinks: Boolean = false) = FaceMotion(look, colors, blinks = blinks)
+
+    /** Plays [seconds] of the face, at 20 frames per second as on the phone. */
+    private fun FaceMotion.play(seconds: Float) = apply { repeat((seconds * 20).roundToInt()) { advance(0.05f) } }
+
+    private fun onGrid(value: Float) = abs(value / FACE_PITCH - (value / FACE_PITCH).roundToInt()) < 0.001f
 
     @Test
     fun `au travail, les deux yeux s'allument, autant de points à gauche qu'à droite`() {
-        val lit = dots(FaceLook.Busy)
+        val lit = face(FaceLook.Busy).dots()
 
         val left = lit.count { it.x < 0 }
         assertThat(left).isGreaterThan(100)
@@ -24,59 +31,172 @@ class FaceDrawingTest {
     }
 
     @Test
-    fun `chaque point tombe sur la matrice`() {
-        dots(FaceLook.Waiting, since = 3f).forEach { dot ->
-            assertThat(abs(dot.x / FACE_PITCH - (dot.x / FACE_PITCH).roundToInt())).isLessThan(0.001f)
-            assertThat(abs(dot.y / FACE_PITCH - (dot.y / FACE_PITCH).roundToInt())).isLessThan(0.001f)
+    fun `chaque point tombe sur la matrice, signe montré compris`() {
+        listOf(FaceLook.Busy, FaceLook.Waiting, FaceLook.Failed, FaceLook.Sleepy).forEach { look ->
+            face(look).play(3f).dots().forEach { dot ->
+                assertThat(onGrid(dot.x), "$look ${dot.x}").isEqualTo(true)
+                assertThat(onGrid(dot.y), "$look ${dot.y}").isEqualTo(true)
+            }
         }
     }
 
     @Test
-    fun `un clin d'œil éteint presque tout l'œil`() {
-        assertThat(dots(FaceLook.Busy, blink = 1f).size).isLessThan(dots(FaceLook.Busy).size / 3)
+    fun `un clignement ferme l'œil vite et le rouvre lentement`() {
+        assertThat(faceBlink(0.04f)).isGreaterThan(0.2f)
+        assertThat(faceBlink(0.09f)).isEqualTo(1f)
+        assertThat(faceBlink(0.2f)).isGreaterThan(0.05f)
+        assertThat(faceBlink(0.4f)).isEqualTo(0f)
+        val closing = (0..100).first { faceBlink(it / 1000f) == 1f }
+        val opening = (110..500).first { faceBlink(it / 1000f) == 0f } - 110
+        assertThat(opening).isGreaterThan(closing * 2)
     }
 
     @Test
-    fun `quand le PC attend, l'œil gauche devient un point d'interrogation de 1,1 s à 5,3 s, puis revient`() {
-        assertThat(faceMorph(FaceLook.Waiting, since = 0.5f, eye = 0)).isEqualTo(0f)
-        assertThat(faceMorph(FaceLook.Waiting, since = 3f, eye = 0)).isEqualTo(1f)
-        assertThat(faceMorph(FaceLook.Waiting, since = 3f, eye = 1)).isEqualTo(0f)
-        assertThat(faceMorph(FaceLook.Waiting, since = 6.5f, eye = 0)).isEqualTo(0f)
-        assertThat(faceMorph(FaceLook.Waiting, since = 10f, eye = 0)).isEqualTo(1f)
+    fun `les yeux clignent tout seuls, de temps en temps`() {
+        val busy = face(FaceLook.Busy, blinks = true)
+        val shut = (1..400).map {
+            busy.advance(0.05f)
+            busy.shut()
+        }
+
+        assertThat(shut.count { it > 0.9f }).isGreaterThan(0)
+        assertThat(shut.count { it == 0f }).isGreaterThan(300)
+    }
+
+    @Test
+    fun `le regard dépasse sa nouvelle pose avant de s'y poser, comme sur un ressort`() {
+        val busy = face(FaceLook.Busy).play(2f)
+        assertThat(busy.lid).isGreaterThan(0.2f)
+
+        busy.show(FaceLook.Waiting)
+        val lids = (1..40).map {
+            busy.advance(0.05f)
+            busy.lid
+        }
+
+        assertThat(lids.min()).isLessThan(-0.01f)
+        assertThat(abs(lids.last())).isLessThan(0.01f)
+    }
+
+    @Test
+    fun `quand le PC attend, l'œil gauche se pince, puis devient un point d'interrogation, puis revient`() {
+        val waiting = face(FaceLook.Waiting)
+
+        assertThat(waiting.play(0.5f).morph(0)).isEqualTo(0f)
+        assertThat(waiting.play(2.5f).morph(0)).isEqualTo(1f)
+        assertThat(waiting.sign(0)).isEqualTo(FaceSign.Ask)
+        assertThat(waiting.morph(1)).isEqualTo(0f)
+        assertThat(waiting.play(2.5f).morph(0)).isEqualTo(0f)
+    }
+
+    @Test
+    fun `quand trois sessions attendent, l'œil droit donne leur nombre`() {
+        val waiting = face(FaceLook.Waiting).apply { this.waiting = 3 }.play(3f)
+
+        assertThat(waiting.morph(1)).isEqualTo(1f)
+        assertThat(waiting.sign(1)).isEqualTo(FaceSign.Three)
+    }
+
+    @Test
+    fun `les nombres vont de 2 à 6, une seule session n'en montre pas`() {
+        assertThat(FaceSign.count(1)).isNull()
+        assertThat(FaceSign.count(2)).isEqualTo(FaceSign.Two)
+        assertThat(FaceSign.count(6)).isEqualTo(FaceSign.Six)
+        assertThat(FaceSign.count(7)).isNull()
+    }
+
+    @Test
+    fun `les points d'un œil s'envolent un à un vers le signe`() {
+        val waiting = face(FaceLook.Waiting).play(1.5f)
+        val flying = waiting.dots().filter { it.x < 0 }
+
+        assertThat(waiting.morph(0)).isGreaterThan(0f)
+        assertThat(waiting.morph(0)).isLessThan(1f)
+        assertThat(flying.count { !onGrid(it.x) || !onGrid(it.y) }).isGreaterThan(50)
     }
 
     @Test
     fun `au travail, aucun signe ne vient`() {
-        assertThat(faceMorph(FaceLook.Busy, since = 3f, eye = 0)).isEqualTo(0f)
-        assertThat(faceMorph(FaceLook.Busy, since = 3f, eye = 1)).isEqualTo(0f)
+        val busy = face(FaceLook.Busy).play(3f)
+
+        assertThat(busy.morph(0)).isEqualTo(0f)
+        assertThat(busy.morph(1)).isEqualTo(0f)
     }
 
     @Test
-    fun `en échec, les deux yeux deviennent des croix`() {
-        val lit = dots(FaceLook.Failed, since = 3f)
+    fun `au travail, il lit, réfléchit puis tape, chacun à son tour`() {
+        val busy = face(FaceLook.Busy)
+        val seen = (1..100).map { busy.play(1f).work }.toSet()
 
-        assertThat(lit.size).isEqualTo(FaceSign.Cross.dots.size * 2)
+        assertThat(seen).isEqualTo(FaceWork.entries.toSet())
     }
 
     @Test
-    fun `fini, le sourire relève le bas des yeux`() {
-        val smiling = faceDots(FaceLook.Done.pose, FaceLook.Done, 0f, 0f)
-        val plain = faceDots(FacePose(), FaceLook.Done, 0f, 0f)
+    fun `en échec, les deux yeux deviennent des croix, puis les paupières tombent`() {
+        val failed = face(FaceLook.Failed).play(3f)
 
-        assertThat(smiling.maxOf { it.y }).isLessThan(plain.maxOf { it.y })
+        val places = failed.dots().map { (it.x / FACE_PITCH).roundToInt() to (it.y / FACE_PITCH).roundToInt() }.toSet()
+        assertThat(places.size).isEqualTo(FaceSign.Cross.dots.size * 2)
+        assertThat(failed.play(3f).lid).isGreaterThan(0.3f)
     }
 
     @Test
-    fun `un changement d'humeur glisse en 0,4 s du regard d'avant au nouveau`() {
-        val before = FaceLook.Busy.pose
+    fun `fini, il se tasse, puis saute, et ne cligne jamais`() {
+        val done = face(FaceLook.Done, blinks = true)
 
-        assertThat(facePose(FaceLook.Failed, since = 0f, before = before)).isEqualTo(before)
-        assertThat(facePose(FaceLook.Failed, since = 0.6f, before = before).height).isCloseTo(0.42f, 0.0001f)
+        assertThat(done.play(0.2f).lift).isGreaterThan(0.01f)
+        val lifts = (1..20).map {
+            done.advance(0.05f)
+            done.lift
+        }
+        assertThat(lifts.min()).isLessThan(-0.05f)
+        assertThat(
+            (1..200).maxOf {
+                done.advance(0.05f)
+                done.shut()
+            }
+        ).isEqualTo(0f)
     }
 
     @Test
-    fun `fini, les yeux ne clignent pas, ils sourient`() {
-        assertThat(faceBlink(FaceLook.Done, seconds = 0.08f)).isEqualTo(0f)
-        assertThat(faceBlink(FaceLook.Busy, seconds = 0.08f)).isGreaterThan(0.9f)
+    fun `fini, des confettis de plusieurs couleurs partent du visage`() {
+        val done = face(FaceLook.Done).play(0.8f)
+
+        assertThat(done.dots().map { it.color.copy(alpha = 1f) }.toSet().size).isGreaterThan(3)
+    }
+
+    @Test
+    fun `somnolent, les yeux sont à moitié fermés`() {
+        val sleepy = face(FaceLook.Sleepy).play(2f)
+        val busy = face(FaceLook.Busy).play(2f)
+
+        assertThat(sleepy.dots().size).isLessThan(busy.dots().size)
+    }
+
+    @Test
+    fun `une seule session sans témoin, à partir de deux, un témoin chacune sous les yeux`() {
+        fun witnesses(vararg looks: FaceLook) = face(FaceLook.Busy).apply { sessions = looks.toList() }
+            .play(0.5f).dots().count { it.y > (PIPS_ROW - 4) * FACE_PITCH }
+
+        assertThat(witnesses(FaceLook.Busy)).isEqualTo(0)
+        assertThat(witnesses(FaceLook.Busy, FaceLook.Waiting)).isGreaterThan(0)
+        assertThat(witnesses(FaceLook.Busy, FaceLook.Waiting, FaceLook.Failed))
+            .isGreaterThan(witnesses(FaceLook.Busy, FaceLook.Waiting))
+    }
+
+    @Test
+    fun `une onde part du visage quand un signe arrive`() {
+        val waiting = face(FaceLook.Waiting)
+
+        assertThat(waiting.play(0.5f).glows().size).isEqualTo(2)
+        assertThat(waiting.play(1f).glows().size).isEqualTo(3)
+    }
+
+    @Test
+    fun `le même visage, joué deux fois, donne les mêmes points`() {
+        val once = face(FaceLook.Waiting, blinks = true).play(4f).dots()
+        val twice = face(FaceLook.Waiting, blinks = true).play(4f).dots()
+
+        assertThat(twice).isEqualTo(once)
     }
 }

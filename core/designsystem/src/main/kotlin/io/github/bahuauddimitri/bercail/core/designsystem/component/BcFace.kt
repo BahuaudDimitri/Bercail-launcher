@@ -1,18 +1,31 @@
 package io.github.bahuauddimitri.bercail.core.designsystem.component
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas as BitmapCanvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import io.github.bahuauddimitri.bercail.core.designsystem.motion.rememberAnimationSeconds
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcColors
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
+import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
 
 /** What the companion's face shows. */
@@ -27,65 +40,157 @@ enum class BcFaceMood(internal val look: FaceLook) {
     Done(FaceLook.Done),
 
     /** Something broke on the PC. */
-    Failed(FaceLook.Failed)
+    Failed(FaceLook.Failed),
+
+    /** The PC « works » but has said nothing for a long while. */
+    Sleepy(FaceLook.Sleepy)
 }
 
 /** Seconds into a look where a still face is drawn: the sign is shown. */
 private const val STILL_SECONDS = 2.6f
 
+/** The matrix under the face: its dots, faint, everywhere; brighter where the eyes light it. */
+private const val MATRIX_ALPHA = 0.1f
+
 /**
- * The companion's face: two eyes lit on a matrix of dots, on pure black, which turn into a sign for a few seconds
- * when there is something to tell (a question when the PC waits, a check when it finished, two crosses when it
- * broke). In the accent of the moment, mint when done, coral when broken. Moves at 20 frames per second at most
- * while [animated], and stands still, sign shown, when Android removes animations.
+ * The companion's face: two eyes lit on a matrix of dots, on pure black. They live: springs that overshoot a little,
+ * glances, blinks that close fast and open slowly, a slow breath, and the gestures of each [mood] (reading, thinking
+ * and typing in turn; a jump of joy with confetti; a shake then heavy lids; half-closed when sleepy). When there is
+ * something to tell, an eye turns into a sign for a few seconds, its dots flying one by one to it: a question when
+ * the PC waits (and, with [waiting] sessions from 2, their number in the other eye), a check when it finished, two
+ * crosses when it broke. With [sessions] of two or more, one witness each in a row under the eyes. In the accent of
+ * the moment, mint when done, coral when broken. Moves at 20 frames per second at most while [animated], and stands
+ * still, sign shown, when Android removes animations.
  */
 @Composable
-fun BcFace(mood: BcFaceMood, modifier: Modifier = Modifier, animated: Boolean = true) {
-    val look = mood.look
-    val seconds by rememberAnimationSeconds(running = animated)
-    val change = remember { FaceChange() }
+fun BcFace(
+    mood: BcFaceMood,
+    modifier: Modifier = Modifier,
+    animated: Boolean = true,
+    waiting: Int = 0,
+    sessions: List<BcFaceMood> = emptyList()
+) {
     val moving = animated && !BcTheme.motion.reduced
-    val color = when (mood) {
-        BcFaceMood.Done -> BcColors.pastelMint
-        BcFaceMood.Failed -> BcColors.pastelCoral
-        else -> BcTheme.moment.accent
+    val seconds by rememberAnimationSeconds(running = moving)
+    val colors = FaceColors(BcTheme.moment.accent, BcColors.pastelMint, BcColors.pastelCoral)
+    val looks = sessions.map { it.look }
+    // A still face is played afresh for each mood, up to the moment its sign shows; a moving one goes on living.
+    val motion = remember(moving, colors, if (moving) null else Triple(mood, waiting, looks)) {
+        Clocked(FaceMotion(mood.look, colors, blinks = moving))
     }
-    Canvas(modifier.semantics { contentDescription = mood.description }) {
-        change.update(look, seconds)
-        val since = if (moving) seconds - change.at else STILL_SECONDS
-        val pose = facePose(look, since, change.before.takeIf { moving })
-        val blink = if (moving) faceBlink(look, seconds) else 0f
-        val unit = min(size.height, size.width / FACE_RATIO)
-        val center = Offset(size.width / 2, size.height / 2)
-        val dots = Path()
-        faceDots(pose, look, since, blink).forEach { dot ->
+    motion.face.show(mood.look)
+    motion.face.waiting = waiting
+    motion.face.sessions = looks
+    if (!moving) motion.still()
+    Spacer(
+        modifier
+            .semantics { contentDescription = description(mood, waiting) }
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithCache {
+                val unit = min(size.height, size.width / FACE_RATIO)
+                val grid = matrix(IntSize(size.width.toInt(), size.height.toInt()), unit)
+                onDrawBehind {
+                    if (moving) motion.tick(seconds)
+                    val center = Offset(size.width / 2, size.height / 2)
+                    glows(motion.face, center, unit, grid)
+                    dots(motion.face.dots(), center, unit)
+                }
+            }
+    )
+}
+
+/** The face and the last second it was moved to. */
+private class Clocked(val face: FaceMotion) {
+    private var last = Float.NaN
+    private var settled = false
+
+    fun tick(seconds: Float) {
+        if (!last.isNaN()) face.advance(seconds - last)
+        last = seconds
+    }
+
+    /** Plays a still face once, up to the moment its sign shows. */
+    fun still() {
+        if (settled) return
+        settled = true
+        var played = 0f
+        while (played < STILL_SECONDS) {
+            face.advance(STILL_STEP)
+            played += STILL_STEP
+        }
+    }
+}
+
+private const val STILL_STEP = 0.1f
+
+/** The dots of the matrix, in white, drawn once for a size: the glows show through them. */
+private fun matrix(size: IntSize, unit: Float): ImageBitmap {
+    val bitmap = ImageBitmap(max(1, size.width), max(1, size.height))
+    val canvas = BitmapCanvas(bitmap)
+    val paint = Paint().apply { color = Color.White }
+    val step = FACE_PITCH * unit
+    val radius = max(0.5f, step * 0.2f)
+    val across = ceil(size.width / step / 2).toInt()
+    val down = ceil(size.height / step / 2).toInt()
+    for (j in -down..down) {
+        for (i in -across..across) {
+            canvas.drawCircle(Offset(size.width / 2f + i * step, size.height / 2f + j * step), radius, paint)
+        }
+    }
+    return bitmap
+}
+
+/** The light behind the eyes, seen only through the dots of the matrix, then the matrix itself, faint. */
+private fun DrawScope.glows(face: FaceMotion, center: Offset, unit: Float, grid: ImageBitmap) {
+    face.glows().forEach { glow ->
+        val at = Offset(center.x + glow.x * unit, center.y + glow.y * unit)
+        val outer = glow.radius * unit
+        val inner = (glow.inner / glow.radius).coerceIn(0f, 1f)
+        val color = face.color()
+        val stops = if (inner > 0f) {
+            arrayOf(
+                0f to Color.Transparent,
+                inner to Color.Transparent,
+                (1f + inner) / 2 to color.copy(alpha = glow.alpha),
+                1f to Color.Transparent
+            )
+        } else {
+            arrayOf(0f to color.copy(alpha = glow.alpha), 1f to Color.Transparent)
+        }
+        drawCircle(Brush.radialGradient(*stops, center = at, radius = outer), outer, at)
+    }
+    drawImage(grid, blendMode = BlendMode.DstIn)
+    drawImage(grid, alpha = MATRIX_ALPHA)
+}
+
+/** The lit dots, one path per colour. */
+private fun DrawScope.dots(dots: List<FaceDot>, center: Offset, unit: Float) {
+    dots.groupBy { it.color }.forEach { (color, same) ->
+        val path = Path()
+        same.forEach { dot ->
             val x = center.x + dot.x * unit
             val y = center.y + dot.y * unit
             val r = dot.radius * unit
-            if (r > 0f) dots.addOval(Rect(x - r, y - r, x + r, y + r))
+            if (r > 0f) path.addOval(Rect(x - r, y - r, x + r, y + r))
         }
-        drawPath(dots, color)
+        drawPath(path, color)
     }
 }
 
-/** Remembers when the look last changed, and the pose it came from, so that the eyes move to the new one. */
-private class FaceChange {
-    var look: FaceLook? = null
-    var at = 0f
-    var before: FacePose? = null
+private fun description(mood: BcFaceMood, waiting: Int): String = when (mood) {
+    BcFaceMood.Busy -> "Le compagnon travaille"
 
-    fun update(next: FaceLook, seconds: Float) {
-        if (next == look) return
-        before = look?.let { facePose(it, seconds - at, before) }
-        look = next
-        at = seconds
+    BcFaceMood.Waiting -> if (waiting >
+        1
+    ) {
+        "$waiting sessions attendent une réponse"
+    } else {
+        "Le compagnon attend une réponse"
     }
+
+    BcFaceMood.Done -> "Le compagnon a fini"
+
+    BcFaceMood.Failed -> "Le compagnon signale un échec"
+
+    BcFaceMood.Sleepy -> "Le compagnon somnole, sans nouvelles du PC"
 }
-
-private val BcFaceMood.description: String
-    get() = when (this) {
-        BcFaceMood.Busy -> "Le compagnon travaille"
-        BcFaceMood.Waiting -> "Le compagnon attend une réponse"
-        BcFaceMood.Done -> "Le compagnon a fini"
-        BcFaceMood.Failed -> "Le compagnon signale un échec"
-    }

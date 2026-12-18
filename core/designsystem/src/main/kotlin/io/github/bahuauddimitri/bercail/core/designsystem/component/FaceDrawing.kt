@@ -1,20 +1,26 @@
-@file:Suppress("MagicNumber") // Shapes and moves measured on the prototype « Yeux et points », in face units.
+@file:Suppress("MagicNumber") // Shapes, springs and timings tuned on the « Banc d'essai du visage », in face units.
 
 package io.github.bahuauddimitri.bercail.core.designsystem.component
 
+import androidx.compose.ui.graphics.Color
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
 /*
- * The companion's face, as the prototype « Yeux et points » draws it: two eyes lit on a matrix of dots, which turn
- * into a sign for a few seconds when there is something to tell (a question, a check, a cross). Everything here is
- * measured in face units: 1 is the height of the face, the origin is its middle, y goes down.
+ * The companion's face, as the « Banc d'essai du visage » plays it: two eyes lit on a matrix of dots, which live
+ * (springs that overshoot, glances, blinks, breath) and turn into a sign for a few seconds when there is something
+ * to tell, their dots flying one by one to it. Everything here is measured in face units: 1 is the height of the
+ * face, the origin is its middle, y goes down. Time is in seconds.
  */
 
 /** Distance between two dots of the matrix. */
@@ -26,35 +32,49 @@ private const val EYE_OFFSET = 31 * FACE_PITCH
 /** The face is 2.1 times as wide as it is high. */
 internal const val FACE_RATIO = 2.1f
 
-/** How the eyes stand: their size, the lid that falls, its slant, the cheek that rises (a smile), where they look. */
-internal data class FacePose(
-    val width: Float = 0.37f,
-    val height: Float = 0.52f,
-    val lid: Float = 0.06f,
-    val slant: Float = 0f,
-    val cheek: Float = 0f,
-    val x: Float = 0f,
-    val y: Float = 0f
-) {
-    fun towards(other: FacePose, amount: Float): FacePose {
-        val a = amount.coerceIn(0f, 1f)
-        fun mix(from: Float, to: Float) = from + (to - from) * a
-        return FacePose(
-            mix(width, other.width),
-            mix(height, other.height),
-            mix(lid, other.lid),
-            mix(slant, other.slant),
-            mix(cheek, other.cheek),
-            mix(x, other.x),
-            mix(y, other.y)
-        )
-    }
+/** The face plays a little faster than the prototype, and its gestures a quarter larger, as tuned on the phone. */
+private const val SPEED = 1.08f
+private const val BIGGER = 1.25f
+
+/** Where the witnesses of the sessions stand, in dots under the middle of the face. */
+internal const val PIPS_ROW = 29
+
+/** What the face is about. */
+internal enum class FaceLook(val leftSign: FaceSign?, val rightSign: FaceSign?) {
+    /** At work: it reads, thinks, then types, in turn. */
+    Busy(null, null),
+
+    /** Waiting for an answer: it looks around, then the left eye turns into a question mark. */
+    Waiting(FaceSign.Ask, null),
+
+    /** Done: it crouches, jumps with a smile and confetti, then shows a check. */
+    Done(FaceSign.Check, null),
+
+    /** Broken: a shake, two crosses, then heavy lids. */
+    Failed(FaceSign.Cross, FaceSign.Cross),
+
+    /** No news for a while: half-closed eyes that drift. */
+    Sleepy(null, null)
 }
 
-/** One lit dot: where, in face units, and its radius. */
-internal data class FaceDot(val x: Float, val y: Float, val radius: Float)
+/** What a busy face does, in turn. */
+internal enum class FaceWork { Read, Think, Code }
 
-/** The signs an eye can turn into: 11 × 11 drawings, each square drawn by 3 × 3 dots. */
+/** One lit dot: where, in face units, its radius and its colour. */
+internal data class FaceDot(val x: Float, val y: Float, val radius: Float, val color: Color)
+
+/** A soft light behind the eyes, which the matrix shows through its dots: a disc, or a ring from [inner]. */
+internal data class FaceGlow(val x: Float, val y: Float, val radius: Float, val inner: Float, val alpha: Float)
+
+/** The colours of the face: the accent of the moment, mint when done, coral when broken, white for a waiting pip. */
+internal data class FaceColors(
+    val accent: Color,
+    val done: Color = Color(0xFF9FD8C4),
+    val failed: Color = Color(0xFFF2A49A),
+    val waiting: Color = Color.White
+)
+
+/** The signs an eye can turn into: drawings whose squares are each drawn by 3 × 3 dots. */
 internal enum class FaceSign(rows: List<String>) {
     Ask(
         listOf(
@@ -76,152 +96,550 @@ internal enum class FaceSign(rows: List<String>) {
             "...#####...", "....###....", "...#####...", "..###.###..",
             ".###...###.", "###.....###", "##.......##"
         )
-    )
+    ),
+    Two(listOf(".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####")),
+    Three(listOf("#####", "...#.", "..#..", "...#.", "....#", "#...#", ".###.")),
+    Four(listOf("...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#.")),
+    Five(listOf("#####", "#....", "####.", "....#", "....#", "#...#", ".###.")),
+    Six(listOf("..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."))
     ;
 
     /** The dots of the sign, around the middle of the eye. */
-    val dots: List<Pair<Float, Float>> = rows.let { lines ->
-        val size = lines.size * SIGN_SCALE
-        buildList {
-            for (y in 0 until size) {
-                for (x in 0 until size) {
-                    if (lines[y / SIGN_SCALE][x / SIGN_SCALE] == '#') {
-                        add((x - size / 2) * FACE_PITCH to (y - size / 2) * FACE_PITCH)
-                    }
+    val dots: List<Pair<Float, Float>> = buildList {
+        val width = rows[0].length * SIGN_SCALE
+        val height = rows.size * SIGN_SCALE
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                if (rows[y / SIGN_SCALE][x / SIGN_SCALE] == '#') {
+                    add((x - width / 2) * FACE_PITCH to (y - height / 2) * FACE_PITCH)
+                }
+            }
+        }
+    }
+
+    companion object {
+        /** The number the right eye shows when [count] sessions wait, from 2 to 6; none otherwise. */
+        fun count(count: Int): FaceSign? = listOf(Two, Three, Four, Five, Six).getOrNull(count - 2)
+    }
+}
+
+private const val SIGN_SCALE = 3
+
+/** The parts of a pose, each one moved by its own spring. */
+private object P {
+    const val WIDTH = 0
+    const val HEIGHT = 1
+    const val LID = 2
+    const val SLANT = 3
+    const val CHEEK = 4
+    const val X = 5
+    const val Y = 6
+    const val ASYMMETRY = 7
+    const val TILT = 8
+    const val LIFT = 9
+    const val RED = 10
+    const val GREEN = 11
+    const val BLUE = 12
+    const val SIZE = 13
+}
+
+private val REST = floatArrayOf(0.37f, 0.52f, 0.06f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+
+/** Springs: firm and a little bouncy for the shape (they overshoot by about a tenth), softer for the colour. */
+private const val STIFFNESS = 200f
+private const val DAMPING = 16f
+private const val COLOR_STIFFNESS = 50f
+private const val COLOR_DAMPING = 14f
+
+/** The physics runs in small steps whatever the frame rate, so that 20 frames per second keep the same springs. */
+private const val STEP = 1f / 120
+
+/** A look that has a sign pinches its eyes, then shows the sign between these two moments of each cycle. */
+private const val PINCH_FROM = 0.8f
+private const val SIGN_FROM = 1.1f
+private const val SIGN_UNTIL = 5.3f
+private const val SIGN_CYCLE = 7f
+private const val MORPH_IN = 0.75f
+private const val MORPH_OUT = 0.6f
+
+/** A blink closes fast, holds, and opens slowly (Disney Research, « Modeling and Animating Eye Blinks »). */
+private const val BLINK_CLOSE = 0.08f
+private const val BLINK_HOLD = 0.03f
+private const val BLINK_OPEN = 0.22f
+
+/** How closed the eyes are [t] seconds into a blink, from 0 to 1. */
+internal fun faceBlink(t: Float): Float = when {
+    t < 0f -> 0f
+    t < BLINK_CLOSE -> (t / BLINK_CLOSE).pow(2)
+    t < BLINK_CLOSE + BLINK_HOLD -> 1f
+    t < BLINK_CLOSE + BLINK_HOLD + BLINK_OPEN -> (1f - (t - BLINK_CLOSE - BLINK_HOLD) / BLINK_OPEN).pow(3)
+    else -> 0f
+}
+
+/** A point of an eye, which flies to its sign: where in the eye (-0.5 to 0.5), its delay and its swerve. */
+private class Flyer(val u: Float, val v: Float, val delay: Float, val swerve: Float)
+
+/**
+ * The living face: a pose that follows its target on springs, and the little lives on top of it (glances, blinks,
+ * breath, the gestures of each look). [advance] moves it on; [dots] and [glows] say what to light. The same [seed]
+ * plays the same face, so that tests and captures stay the same; without [blinks], it never blinks (a still face).
+ */
+@Suppress("TooManyFunctions")
+internal class FaceMotion(
+    look: FaceLook,
+    private val colors: FaceColors,
+    seed: Int = 7,
+    private val blinks: Boolean = true
+) {
+    private val random = Random(seed)
+    private val value = REST.copyOf().also { it.setColor(colorOf(look)) }
+    private val speed = FloatArray(P.SIZE)
+    private val flyers = flyers(random)
+
+    var look: FaceLook = look
+        private set
+
+    /** Seconds into the current look. */
+    var since = 0f
+        private set
+
+    /** What a busy face is doing now. */
+    var work = FaceWork.Code
+        private set
+
+    /** How many sessions wait: from 2, the right eye of a waiting face shows the number. */
+    var waiting = 0
+
+    /** The looks of all open sessions: from two, one witness each under the eyes. */
+    var sessions: List<FaceLook> = emptyList()
+
+    private var clock = 0f
+    private var workSince = 0f
+    private var workFor = WORK_MIN
+    private var blinkAt = -1f
+    private var nextBlink = 2f
+    private var doubled = false
+    private var glanceX = 0f
+    private var glanceY = 0f
+    private var nextGlance = 1f
+    private val morph = FloatArray(2)
+    private val shown = arrayOfNulls<FaceSign>(2)
+    private var ring = RING_SECONDS
+    private var signing = false
+
+    /** How low the lids are, how high the eyes, how far they rise: for the tests. */
+    val lid: Float get() = value[P.LID]
+    val height: Float get() = value[P.HEIGHT]
+    val lift: Float get() = value[P.LIFT]
+
+    /** Turns to [next]: the springs carry the eyes from where they are. */
+    fun show(next: FaceLook) {
+        if (next == look) return
+        look = next
+        since = 0f
+        if (next == FaceLook.Busy) {
+            work = FaceWork.Code
+            workSince = 0f
+            workFor = WORK_MIN + random.nextFloat() * WORK_MIN
+        }
+    }
+
+    /** Moves the face on by [seconds] of real time; a long pause counts as a quarter of a second. */
+    fun advance(seconds: Float) {
+        var left = seconds.coerceIn(0f, MAX_FRAME) * SPEED
+        while (left > 0f) {
+            val dt = min(STEP, left)
+            step(dt)
+            left -= dt
+        }
+    }
+
+    /** How far each eye has turned into its sign, from 0 (an eye) to 1 (the sign). */
+    fun morph(eye: Int): Float = morph[eye]
+
+    /** The sign an eye turns into, or turned into last. */
+    fun sign(eye: Int): FaceSign? = shown[eye]
+
+    /** How closed the eyes are now: never while smiling, twice as slow when sleepy. */
+    fun shut(): Float {
+        val slow = if (look == FaceLook.Sleepy) 0.5f else 1f
+        return if (look == FaceLook.Done) 0f else faceBlink((clock - blinkAt) * slow)
+    }
+
+    private fun step(dt: Float) {
+        clock += dt
+        since += dt
+        val target = target()
+        for (i in 0 until P.SIZE) {
+            val color = i >= P.RED
+            val stiffness = if (color) COLOR_STIFFNESS else STIFFNESS
+            val damping = if (color) COLOR_DAMPING else DAMPING
+            speed[i] += ((target[i] - value[i]) * stiffness - speed[i] * damping) * dt
+            value[i] += speed[i] * dt
+        }
+        blinkAndGlance(dt)
+        turnWork()
+        val sign = signTime()
+        if (sign && !signing) ring = 0f
+        signing = sign
+        ring += dt
+        for (eye in 0..1) {
+            val wanted = if (sign) signOf(eye) else null
+            if (wanted != null) shown[eye] = wanted
+            morph[eye] = (morph[eye] + if (wanted != null) dt / MORPH_IN else -dt / MORPH_OUT).coerceIn(0f, 1f)
+        }
+    }
+
+    /** A blink every few seconds, sometimes twice; a glance now and then, often with a blink when it goes far. */
+    private fun blinkAndGlance(dt: Float) {
+        val canBlink = blinks && look != FaceLook.Done
+        nextBlink -= dt
+        if (canBlink && nextBlink < 0f) {
+            blinkAt = clock
+            doubled = !doubled && random.nextFloat() < DOUBLE_BLINK
+            nextBlink = if (doubled) DOUBLE_GAP else BLINK_MIN + random.nextFloat() * BLINK_SPREAD
+        }
+        nextGlance -= dt
+        if (nextGlance < 0f) {
+            val x = (random.nextFloat() - 0.5f) * 0.16f * BIGGER
+            val y = (random.nextFloat() - 0.5f) * 0.06f * BIGGER
+            val far = hypot(x - glanceX, y - glanceY) > FAR_GLANCE && clock - blinkAt > BLINK_REST
+            glanceX = x
+            glanceY = y
+            nextGlance = GLANCE_MIN + random.nextFloat() * GLANCE_SPREAD
+            if (canBlink && far && random.nextFloat() < GLANCE_BLINK) {
+                blinkAt = clock
+                nextBlink = max(nextBlink, BLINK_REST * 3)
+            }
+        }
+    }
+
+    /** A busy face goes from reading to thinking to typing, every 15 to 30 seconds, with a blink. */
+    private fun turnWork() {
+        if (look != FaceLook.Busy || since - workSince <= workFor) return
+        work = FaceWork.entries[(work.ordinal + 1) % FaceWork.entries.size]
+        workSince = since
+        workFor = WORK_MIN + random.nextFloat() * WORK_MIN
+        if (blinks && clock - blinkAt > BLINK_REST) blinkAt = clock
+    }
+
+    private fun signOf(eye: Int): FaceSign? = when {
+        eye == 0 -> look.leftSign
+        look == FaceLook.Waiting -> FaceSign.count(waiting)
+        else -> look.rightSign
+    }
+
+    private fun signTime(): Boolean {
+        if (look.leftSign == null) return false
+        val cycle = since % SIGN_CYCLE
+        return cycle > SIGN_FROM && cycle < SIGN_UNTIL
+    }
+
+    /** Where the pose wants to be now: the look's pose and gestures, the breath, the pinch before a sign. */
+    private fun target(): FloatArray {
+        val p = REST.copyOf()
+        p.setColor(colorOf(look))
+        when (look) {
+            FaceLook.Busy -> p.busy(since - workSince)
+
+            FaceLook.Waiting -> {
+                p[P.WIDTH] = 0.38f
+                p[P.HEIGHT] = 0.46f
+                p[P.LID] = 0f
+                p[P.X] = glanceX
+                p[P.Y] = -0.03f + glanceY
+            }
+
+            FaceLook.Done -> p.done(since)
+
+            FaceLook.Failed -> p.failed(since)
+
+            FaceLook.Sleepy -> {
+                p[P.HEIGHT] = 0.34f
+                p[P.LID] = 0.42f
+                p[P.X] = glanceX * 0.5f
+                p[P.Y] = 0.05f + glanceY * 0.5f + sin(since * 0.9f) * 0.01f
+            }
+        }
+        val breath = sin(since * 2f * PI.toFloat() / BREATH_SECONDS)
+        p[P.HEIGHT] *= 1f + 0.025f * breath
+        p[P.Y] += 0.005f * breath
+        val cycle = since % SIGN_CYCLE
+        if (look.leftSign != null && cycle > PINCH_FROM && cycle < SIGN_FROM) {
+            p[P.HEIGHT] *= 0.8f
+            p[P.WIDTH] *= 1.09f
+        }
+        return p
+    }
+
+    private fun FloatArray.busy(t: Float) {
+        when (work) {
+            FaceWork.Read -> {
+                this[P.HEIGHT] = 0.4f
+                this[P.LID] = 0.1f
+                val line = (t * 0.75f) % 1f
+                this[P.X] = if (line < 0.82f) {
+                    -0.18f + floor(line / 0.82f * 6f) / 5f * 0.36f
+                } else {
+                    0.18f - (line - 0.82f) / 0.18f * 0.36f
+                }
+                this[P.Y] = -0.03f + (floor(t * 0.75f) % 3f) * 0.04f
+            }
+
+            FaceWork.Think -> {
+                this[P.X] = 0.12f + sin(t * 1.1f) * 0.05f + glanceX * 0.4f
+                this[P.Y] = -0.07f + sin(t * 1.7f) * 0.02f
+                this[P.ASYMMETRY] = 0.32f
+                this[P.TILT] = -0.05f
+            }
+
+            FaceWork.Code -> {
+                this[P.HEIGHT] = 0.44f
+                this[P.LID] = 0.26f
+                this[P.SLANT] = 0.08f
+                this[P.Y] = 0.03f + abs(sin(since * 11f)) * 0.02f * BIGGER
+                this[P.X] = sin(since * 2.2f) * 0.06f * BIGGER
+            }
+        }
+    }
+
+    /** It crouches first (anticipation), then jumps, each bounce lower than the last. */
+    private fun FloatArray.done(t: Float) {
+        this[P.CHEEK] = 0.6f
+        if (t < CROUCH) {
+            val c = t / CROUCH
+            this[P.LIFT] = 0.05f * BIGGER * sin(c * PI.toFloat() / 2)
+            this[P.HEIGHT] *= 1f - 0.12f * BIGGER * c
+            this[P.WIDTH] *= 1f + 0.06f * BIGGER * c
+        } else {
+            val j = t - CROUCH
+            this[P.LIFT] = -abs(sin(j * 6f)) * 0.1f * BIGGER * max(0f, 1f - j / 1.2f)
+        }
+    }
+
+    /** A shake that dies out in half a second, then the lids fall. */
+    private fun FloatArray.failed(t: Float) {
+        this[P.HEIGHT] = 0.42f
+        this[P.LID] = 0.2f
+        this[P.X] = sin(t * 34f) * 0.06f * BIGGER * max(0f, 1f - t / 0.5f)
+        if (t > SAD_FROM) {
+            this[P.LID] = 0.38f
+            this[P.SLANT] = -0.22f
+            this[P.Y] = 0.04f
+            this[P.HEIGHT] = 0.4f
+        }
+    }
+
+    private fun colorOf(look: FaceLook) = when (look) {
+        FaceLook.Done -> colors.done
+        FaceLook.Failed -> colors.failed
+        else -> colors.accent
+    }
+
+    /** The colour of the eyes now, which glides from one look's to the next. */
+    fun color(alpha: Float = 1f) = Color(
+        value[P.RED].coerceIn(0f, 1f),
+        value[P.GREEN].coerceIn(0f, 1f),
+        value[P.BLUE].coerceIn(0f, 1f),
+        alpha.coerceIn(0f, 1f)
+    )
+
+    /** The size of an eye, squashed by a blink, stretched when it rises fast and squashed when it lands. */
+    private fun eyeSize(side: Int): Pair<Float, Float> {
+        val stretch = (-speed[P.LIFT] * 0.45f).coerceIn(-0.15f, 0.22f)
+        val asymmetry = if (side > 0) 1f - value[P.ASYMMETRY] else 1f + value[P.ASYMMETRY] * 0.2f
+        val height = max(0.05f, value[P.HEIGHT] * (1f - shut() * 0.92f) * asymmetry) * (1f + stretch)
+        val width = value[P.WIDTH] * (1f + (value[P.HEIGHT] - height) * 0.16f) * (1f - stretch * 0.5f)
+        return width to height
+    }
+
+    /** The lit dots: the two eyes (or their signs, or their dots in flight), then the extras and the witnesses. */
+    fun dots(): List<FaceDot> = buildList {
+        val tilt = value[P.TILT] * (1f - max(morph[0], morph[1]))
+        for (eye in 0..1) {
+            val side = if (eye == 0) -1 else 1
+            if (morph[eye] <= 0f) eyeDots(side, tilt) else flight(eye, side)
+        }
+        extras()
+        pips()
+    }
+
+    private fun MutableList<FaceDot>.eyeDots(side: Int, tilt: Float) {
+        val (w, h) = eyeSize(side)
+        val cosT = cos(tilt)
+        val sinT = sin(tilt)
+        val ox = side * EYE_OFFSET + value[P.X]
+        val oy = value[P.Y]
+        val reach = ceil((max(w, h) * 0.62f + 0.03f) / FACE_PITCH).toInt()
+        val gridX = ((ox * cosT - oy * sinT) / FACE_PITCH).roundToInt()
+        val gridY = ((value[P.LIFT] + ox * sinT + oy * cosT) / FACE_PITCH).roundToInt()
+        val color = color()
+        for (j in gridY - reach..gridY + reach) {
+            for (i in gridX - reach..gridX + reach) {
+                val dotX = i * FACE_PITCH
+                val dotY = j * FACE_PITCH
+                val b = dotY - value[P.LIFT]
+                val fill = fill(dotX * cosT + b * sinT - ox, b * cosT - dotX * sinT - oy, w, h, side)
+                if (fill > 0.04f) add(FaceDot(dotX, dotY, FACE_PITCH * (0.14f + 0.32f * fill), color))
+            }
+        }
+    }
+
+    /** How lit a dot at ([x], [y]) from the middle of an eye is: a rounded square cut by the lid or the cheek. */
+    private fun fill(x: Float, y: Float, w: Float, h: Float, side: Int): Float {
+        val corner = min(w, h) * 0.42f
+        val qx = abs(x) - w / 2 + corner
+        val qy = abs(y) - h / 2 + corner
+        var d = hypot(max(qx, 0f), max(qy, 0f)) + min(max(qx, qy), 0f) - corner
+        val lid = value[P.LID]
+        val slant = value[P.SLANT]
+        if (lid > 0.02f || abs(slant) > 0.02f) d = max(d, -h / 2 + h * lid - slant * h * 0.88f * side * x / w - y)
+        if (value[P.CHEEK] > 0.02f) {
+            val cheekY = h / 2 + h * 0.62f - h * value[P.CHEEK] * 1.02f
+            d = max(d, (1f - hypot(x / (w * 0.74f), (y - cheekY) / (h * 0.62f))) * h * 0.5f)
+        }
+        return min(1f, 0.5f - d / 0.04f)
+    }
+
+    /** The dots of an eye fly to its sign one by one, along an arc, and grow as they land. */
+    private fun MutableList<FaceDot>.flight(eye: Int, side: Int) {
+        val sign = shown[eye] ?: return
+        val (w, h) = eyeSize(side)
+        val m = morph[eye]
+        val x0 = side * EYE_OFFSET + value[P.X] * (1f - m)
+        val y0 = value[P.LIFT] + value[P.Y] * (1f - m)
+        val top = value[P.LID]
+        val glyph = sign.dots
+        val color = color()
+        flyers.forEachIndexed { n, f ->
+            val e = ease((m * 1.55f - f.delay * 0.55f).coerceIn(0f, 1f))
+            val ux = f.u * w
+            val ex = snap(x0 + ux) - x0
+            var ey = -h / 2 + h * (top + (f.v + 0.5f) * (1f - top))
+            if (value[P.CHEEK] > 0.02f) ey = -h / 2 + (ey + h / 2) * (1f - value[P.CHEEK] * 0.55f) + ux * ux * 0.8f
+            ey = snap(y0 + ey) - y0
+            val (gx, gy) = glyph[n * glyph.size / flyers.size]
+            val bow = sin(e * PI.toFloat()) * 0.2f
+            val x = ex + (gx - ex) * e + bow * f.swerve
+            val y = ey + (gy - ey) * e - bow * (0.4f + f.delay * 0.5f)
+            add(FaceDot(x0 + x, y0 + y, FACE_PITCH * (0.42f + 0.03f * min(1f, e * 1.6f)), color))
+        }
+    }
+
+    /** Three dots that pulse over a thinking face; confetti over a happy one. */
+    private fun MutableList<FaceDot>.extras() {
+        if (look == FaceLook.Busy && work == FaceWork.Think) {
+            for (i in 0..2) {
+                val alpha = 0.3f + 0.7f * max(0f, sin(since * 5f - i * 0.9f))
+                disc((57 + i * 7) * FACE_PITCH, -25 * FACE_PITCH, 3, color(alpha))
+            }
+        }
+        val c = since - CROUCH
+        if (look == FaceLook.Done && c > 0f && c < CONFETTI_SECONDS) {
+            val tints = listOf(colors.accent, colors.done, colors.failed, colors.waiting)
+            for (i in 0 until CONFETTI) {
+                val angle = i * 2.4f
+                val reach = c * (0.5f + i % 5 * 0.14f)
+                val x = cos(angle) * reach * 1.1f
+                val y = -0.1f + sin(angle) * reach * 0.6f + c * c * 0.1f
+                disc(x, y, 2, tints[i % tints.size].copy(alpha = 1f - c / CONFETTI_SECONDS))
+            }
+        }
+    }
+
+    /** One witness per session from two on, in a row under the eyes. */
+    private fun MutableList<FaceDot>.pips() {
+        if (sessions.size < 2) return
+        sessions.forEachIndexed { n, session ->
+            val x = ((n - (sessions.size - 1) / 2f) * PIP_GAP).roundToInt()
+            when (session) {
+                FaceLook.Busy, FaceLook.Sleepy -> AROUND.forEachIndexed { k, (i, j) ->
+                    val turn = ((clock * 1.4f + n * 0.3f - k / 8f) % 1f + 1f) % 1f
+                    val alpha = 0.2f + 0.75f * (1f - turn).pow(3)
+                    disc((x + i) * FACE_PITCH, (PIPS_ROW + j) * FACE_PITCH, 1, colors.accent.copy(alpha = alpha))
+                }
+
+                FaceLook.Waiting -> {
+                    val alpha = 0.55f + 0.45f * sin(clock * 6.5f)
+                    disc(x * FACE_PITCH, PIPS_ROW * FACE_PITCH, 3, colors.waiting.copy(alpha = alpha))
+                }
+
+                FaceLook.Done -> disc(x * FACE_PITCH, PIPS_ROW * FACE_PITCH, 2, colors.done)
+
+                FaceLook.Failed -> CROSS.forEach { (i, j) ->
+                    disc((x + i) * FACE_PITCH, (PIPS_ROW + j) * FACE_PITCH, 1, colors.failed)
+                }
+            }
+        }
+    }
+
+    /** A round patch of matrix dots of [size] dots around ([x], [y]). */
+    private fun MutableList<FaceDot>.disc(x: Float, y: Float, size: Int, color: Color) {
+        val cx = (x / FACE_PITCH).roundToInt()
+        val cy = (y / FACE_PITCH).roundToInt()
+        for (j in 1 - size until size) {
+            for (i in 1 - size until size) {
+                if (i * i + j * j < size * size - size + 0.5f) {
+                    add(FaceDot((cx + i) * FACE_PITCH, (cy + j) * FACE_PITCH, FACE_PITCH * 0.45f, color))
+                }
+            }
+        }
+    }
+
+    /** The light behind the eyes, and the wave that runs out when a sign comes. */
+    fun glows(): List<FaceGlow> = buildList {
+        for (side in listOf(-1, 1)) {
+            add(FaceGlow(side * 0.44f + value[P.X], value[P.LIFT] + value[P.Y], 0.5f, 0f, 0.45f))
+        }
+        if (ring < RING_SECONDS) {
+            val r = 0.15f + ring * 1.1f
+            add(FaceGlow(0f, value[P.LIFT], r + 0.05f, max(0f, r - 0.14f), 0.9f * (1f - ring / RING_SECONDS)))
+        }
+    }
+
+    private companion object {
+        const val MAX_FRAME = 0.25f
+        const val CROUCH = 0.22f
+        const val SAD_FROM = 1.4f
+        const val RING_SECONDS = 1.3f
+        const val BREATH_SECONDS = 4.2f
+        const val WORK_MIN = 15f
+        const val BLINK_MIN = 2.4f
+        const val BLINK_SPREAD = 3.6f
+        const val BLINK_REST = 0.5f
+        const val DOUBLE_BLINK = 0.2f
+        const val DOUBLE_GAP = 0.38f
+        const val GLANCE_MIN = 0.9f
+        const val GLANCE_SPREAD = 2.2f
+        const val GLANCE_BLINK = 0.6f
+        const val FAR_GLANCE = 0.08f
+        const val CONFETTI = 26
+        const val CONFETTI_SECONDS = 2f
+        const val PIP_GAP = 9f
+        val AROUND = listOf(-1 to -1, 0 to -1, 1 to -1, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0)
+        val CROSS = listOf(-1 to -1, 1 to -1, 0 to 0, -1 to 1, 1 to 1)
+
+        fun FloatArray.setColor(color: Color) {
+            this[P.RED] = color.red
+            this[P.GREEN] = color.green
+            this[P.BLUE] = color.blue
+        }
+
+        /** The points of an eye, in a rounded grid of 26 × 36, each with its own delay and swerve. */
+        fun flyers(random: Random): List<Flyer> = buildList {
+            for (j in 0 until 36) {
+                for (i in 0 until 26) {
+                    val u = (i + 0.5f) / 26 - 0.5f
+                    val v = (j + 0.5f) / 36 - 0.5f
+                    val a = max(0f, abs(u) - 0.1f) / 0.4f
+                    val b = max(0f, abs(v) - 0.2f) / 0.3f
+                    if (a * a + b * b < 1.02f) add(Flyer(u, v, random.nextFloat(), random.nextFloat() - 0.5f))
                 }
             }
         }
     }
 }
 
-private const val SIGN_SCALE = 3
+private fun snap(x: Float) = (x / FACE_PITCH).roundToInt() * FACE_PITCH
 
-/** What the face is about: the pose of its eyes, how they move, and the sign each eye may turn into. */
-internal enum class FaceLook(val pose: FacePose, val leftSign: FaceSign?, val rightSign: FaceSign?) {
-    /** At work: focused, the lids half down, at the pace of typing. */
-    Busy(FacePose(height = 0.44f, lid = 0.26f, slant = 0.08f, y = 0.03f), null, null),
-
-    /** Waiting for an answer: eyes wide open, one turns into a question mark. */
-    Waiting(FacePose(width = 0.38f, height = 0.46f, lid = 0f, y = -0.03f), FaceSign.Ask, null),
-
-    /** Done: a smile, then a check. */
-    Done(FacePose(cheek = 0.6f), FaceSign.Check, null),
-
-    /** Broken: a short shake, then two crosses. */
-    Failed(FacePose(height = 0.42f, lid = 0.2f), FaceSign.Cross, FaceSign.Cross)
-}
-
-/** How long a change of look takes, in seconds. */
-private const val CHANGE_SECONDS = 0.4f
-
-/** A look that has a sign shows it between these two moments of each cycle of [SIGN_CYCLE] seconds. */
-private const val SIGN_FROM = 1.1f
-private const val SIGN_UNTIL = 5.3f
-private const val SIGN_CYCLE = 7f
-
-/** How long an eye takes to turn into its sign, and back. */
-private const val MORPH_IN = 0.75f
-private const val MORPH_OUT = 0.6f
-
-/**
- * Where the eyes are [since] seconds after the face took its [look], coming from [before]. The movements are those
- * of the prototype: typing for [FaceLook.Busy], a glance around for [FaceLook.Waiting], a jump of joy, a shake.
- */
-internal fun facePose(look: FaceLook, since: Float, before: FacePose?): FacePose {
-    val t = since
-    val base = look.pose
-    val moved = when (look) {
-        FaceLook.Busy -> base.copy(
-            x = base.x + sin(t * 2.2f) * 0.06f,
-            y = base.y + abs(sin(t * 11f)) * 0.02f
-        )
-
-        FaceLook.Waiting -> base.copy(x = base.x + glance(t) * 0.07f, y = base.y + glance(t + 3.7f) * 0.025f)
-
-        FaceLook.Done -> base.copy(y = base.y - abs(sin(t * 6f)) * 0.1f * max(0f, 1f - t / 1.2f))
-
-        FaceLook.Failed -> base.copy(x = base.x + sin(t * 34f) * 0.06f * max(0f, 1f - t / 0.5f))
-    }
-    return before?.towards(moved, t / CHANGE_SECONDS) ?: moved
-}
-
-/** A gaze that rests, then jumps elsewhere: a step every 1.6 s, between -1 and 1. */
-private fun glance(t: Float): Float {
-    val step = (t / 1.6f).toInt()
-    return sin(step * 2.39996f) * 0.9f
-}
-
-/** How far each eye has turned into its sign, from 0 (an eye) to 1 (the sign), [since] seconds into the look. */
-internal fun faceMorph(look: FaceLook, since: Float, eye: Int): Float {
-    val sign = if (eye == 0) look.leftSign else look.rightSign
-    if (sign == null) return 0f
-    val cycle = since % SIGN_CYCLE
-    return when {
-        cycle < SIGN_FROM -> if (since >= SIGN_CYCLE) out(cycle + SIGN_CYCLE - SIGN_UNTIL) else 0f
-        cycle < SIGN_UNTIL -> min(1f, (cycle - SIGN_FROM) / MORPH_IN)
-        else -> out(cycle - SIGN_UNTIL)
-    }
-}
-
-private fun out(after: Float) = max(0f, 1f - after / MORPH_OUT)
-
-/** How closed the eyes are in a blink, from 0 to 1: one blink every few seconds, never while smiling. */
-internal fun faceBlink(look: FaceLook, seconds: Float): Float {
-    if (look == FaceLook.Done) return 0f
-    val period = BLINK_PERIOD + (seconds / BLINK_PERIOD).toInt() % 3 * 1.2f
-    val phase = seconds % period
-    return if (phase < BLINK_SECONDS) sin(phase / BLINK_SECONDS * PI.toFloat()) else 0f
-}
-
-private const val BLINK_PERIOD = 3.4f
-private const val BLINK_SECONDS = 0.16f
-
-/**
- * The lit dots of the face: each eye lights the dots of the matrix inside its shape (a rounded square, cut by the
- * lid, or by the cheek when it smiles), dimmer at its edge; an eye that turns into its sign gives its dots to it.
- */
-internal fun faceDots(pose: FacePose, look: FaceLook, since: Float, blink: Float): List<FaceDot> = buildList {
-    for (eye in 0..1) {
-        val side = if (eye == 0) -1 else 1
-        val morph = faceMorph(look, since, eye)
-        if (morph < 1f) eyeDots(pose, side, blink, 1f - morph)
-        val sign = if (eye == 0) look.leftSign else look.rightSign
-        if (sign != null && morph > 0f) signDots(sign, side, morph)
-    }
-}
-
-private fun MutableList<FaceDot>.eyeDots(pose: FacePose, side: Int, blink: Float, strength: Float) {
-    val height = max(0.05f, pose.height * (1f - blink * 0.92f))
-    val width = pose.width * (1f + (pose.height - height) * 0.16f)
-    val centerX = side * EYE_OFFSET + pose.x
-    val centerY = pose.y
-    val corner = min(width, height) * 0.42f
-    val reach = ceil((max(width, height) * 0.62f + 0.03f) / FACE_PITCH).toInt()
-    val gridX = (centerX / FACE_PITCH).roundToInt()
-    val gridY = (centerY / FACE_PITCH).roundToInt()
-    for (j in gridY - reach..gridY + reach) {
-        for (i in gridX - reach..gridX + reach) {
-            val dotX = i * FACE_PITCH
-            val dotY = j * FACE_PITCH
-            val x = dotX - centerX
-            val y = dotY - centerY
-            val qx = abs(x) - width / 2 + corner
-            val qy = abs(y) - height / 2 + corner
-            var d = hypot(max(qx, 0f), max(qy, 0f)) + min(max(qx, qy), 0f) - corner
-            if (pose.lid > 0.02f || abs(pose.slant) > 0.02f) {
-                d = max(d, -height / 2 + height * pose.lid - pose.slant * height * 0.88f * side * x / width - y)
-            }
-            if (pose.cheek > 0.02f) {
-                val cheekY = height / 2 + height * 0.62f - height * pose.cheek * 1.02f
-                d = max(d, (1f - hypot(x / (width * 0.74f), (y - cheekY) / (height * 0.62f))) * height * 0.5f)
-            }
-            val fill = min(1f, 0.5f - d / 0.04f)
-            if (fill > 0.04f) add(FaceDot(dotX, dotY, FACE_PITCH * (0.14f + 0.32f * fill) * strength))
-        }
-    }
-}
-
-private fun MutableList<FaceDot>.signDots(sign: FaceSign, side: Int, morph: Float) {
-    val centerX = (side * EYE_OFFSET / FACE_PITCH).roundToInt() * FACE_PITCH
-    sign.dots.forEach { (x, y) -> add(FaceDot(centerX + x, y, FACE_PITCH * 0.45f * morph)) }
-}
+private fun ease(x: Float) = if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).pow(3) / 2f

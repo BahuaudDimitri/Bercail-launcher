@@ -569,6 +569,13 @@ private fun Face() {
         BcText(mood.name, style = BcTextStyle.Caption, color = BcTextColor.Muted)
         BcFace(mood, Modifier.fillMaxWidth().height(FACE_HEIGHT).background(BcColors.screenSaver))
     }
+    BcText("Trois sessions, deux attendent", style = BcTextStyle.Caption, color = BcTextColor.Muted)
+    BcFace(
+        BcFaceMood.Waiting,
+        Modifier.fillMaxWidth().height(FACE_HEIGHT).background(BcColors.screenSaver),
+        waiting = 2,
+        sessions = listOf(BcFaceMood.Waiting, BcFaceMood.Busy, BcFaceMood.Waiting)
+    )
 }
 
 private val FACE_HEIGHT = 140.dp
