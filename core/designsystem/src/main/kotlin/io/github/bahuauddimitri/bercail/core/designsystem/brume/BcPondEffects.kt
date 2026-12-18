@@ -46,13 +46,6 @@ private val GRASS_TUFTS = listOf(
     Offset(0.21f, 0.86f)
 )
 
-private val MEADOW_FLOWERS = listOf(
-    Offset(0.14f, 0.36f),
-    Offset(0.76f, 0.36f),
-    Offset(0.13f, 0.81f),
-    Offset(0.74f, 0.73f)
-)
-
 private val RAIN_SPOTS = listOf(
     Offset(0.21f, 0.11f),
     Offset(0.73f, 0.15f),
@@ -170,17 +163,6 @@ internal fun DrawScope.drawMeadowDetails(t: Float, wind: Boolean) {
         }
         drawPath(path, color = bladeColor, style = bladeStroke)
         drawCircle(bladeColor, radius = unit * 0.55f, center = Offset(cx + 8.5f * unit, cy - 2f * unit))
-    }
-    MEADOW_FLOWERS.forEach { norm ->
-        val cx = norm.x * size.width
-        val cy = norm.y * size.height
-        repeat(5) { petal ->
-            val a = petal * (2f * PI.toFloat() / 5f)
-            val px = cx + cos(a) * 2.1f * unit
-            val py = cy + sin(a) * 2.1f * unit
-            drawCircle(Color(0xFFF6F2D6).copy(alpha = 0.92f), radius = 1.45f * unit, center = Offset(px, py))
-        }
-        drawCircle(Color(0xFFE5BC5E), radius = 1.15f * unit, center = Offset(cx, cy))
     }
 }
 

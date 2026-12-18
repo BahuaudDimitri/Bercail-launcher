@@ -85,11 +85,7 @@ private fun rememberPondSprites(): PondSprites {
     val frogBlink = ImageBitmap.imageResource(R.drawable.bc_frog_blink)
     val frogWave = ImageBitmap.imageResource(R.drawable.bc_frog_wave)
     val frogSleep = ImageBitmap.imageResource(R.drawable.bc_frog_sleep)
-    val lilyPad = ImageBitmap.imageResource(R.drawable.bc_prop_lily_pad)
-    val lotusPad = ImageBitmap.imageResource(R.drawable.bc_prop_lotus_pad)
-    val daisies = ImageBitmap.imageResource(R.drawable.bc_prop_daisies)
-    val snowStone = ImageBitmap.imageResource(R.drawable.bc_prop_snow_stone)
-    return remember(duckIdle, frogIdle, lilyPad) {
+    return remember(duckIdle, frogIdle) {
         PondSprites(
             duckIdle = duckIdle,
             duckPaddle = duckPaddle,
@@ -98,11 +94,7 @@ private fun rememberPondSprites(): PondSprites {
             frogIdle = frogIdle,
             frogBlink = frogBlink,
             frogWave = frogWave,
-            frogSleep = frogSleep,
-            lilyPad = lilyPad,
-            lotusPad = lotusPad,
-            daisies = daisies,
-            snowStone = snowStone
+            frogSleep = frogSleep
         )
     }
 }

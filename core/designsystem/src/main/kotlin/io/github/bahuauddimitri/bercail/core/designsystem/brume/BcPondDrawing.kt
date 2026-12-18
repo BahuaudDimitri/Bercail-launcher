@@ -43,16 +43,12 @@ internal data class PondSprites(
     val frogIdle: ImageBitmap,
     val frogBlink: ImageBitmap,
     val frogWave: ImageBitmap,
-    val frogSleep: ImageBitmap,
-    val lilyPad: ImageBitmap,
-    val lotusPad: ImageBitmap,
-    val daisies: ImageBitmap,
-    val snowStone: ImageBitmap
+    val frogSleep: ImageBitmap
 )
 
 private data class SpotPose(val x: Float, val y: Float, val deg: Float)
 
-private data class PondSpotLayout(val duck: SpotPose, val frog: SpotPose, val prop: SpotPose)
+private data class PondSpotLayout(val duck: SpotPose, val frog: SpotPose)
 
 private data class SpriteMotion(val deg: Float, val scaleX: Float, val scaleY: Float, val liftPx: Float = 0f)
 
@@ -81,17 +77,16 @@ private data class GroundPalette(
     val bottom: Color,
     val shadow: Color,
     val isWater: Boolean,
-    val isNight: Boolean,
     val isSleep: Boolean
 )
 
 private val SAFE_SPOTS = listOf(
-    PondSpotLayout(SpotPose(0.44f, 0.47f, -10f), SpotPose(0.25f, 0.56f, 12f), SpotPose(0.61f, 0.36f, 18f)),
-    PondSpotLayout(SpotPose(0.30f, 0.42f, 14f), SpotPose(0.53f, 0.52f, -14f), SpotPose(0.62f, 0.63f, -22f)),
-    PondSpotLayout(SpotPose(0.50f, 0.60f, -18f), SpotPose(0.30f, 0.48f, 8f), SpotPose(0.23f, 0.66f, 26f)),
-    PondSpotLayout(SpotPose(0.38f, 0.36f, 6f), SpotPose(0.58f, 0.43f, -12f), SpotPose(0.27f, 0.57f, -8f)),
-    PondSpotLayout(SpotPose(0.27f, 0.58f, 20f), SpotPose(0.48f, 0.65f, -6f), SpotPose(0.57f, 0.39f, 15f)),
-    PondSpotLayout(SpotPose(0.55f, 0.44f, -8f), SpotPose(0.36f, 0.38f, 16f), SpotPose(0.30f, 0.61f, -16f))
+    PondSpotLayout(SpotPose(0.44f, 0.47f, -10f), SpotPose(0.25f, 0.56f, 12f)),
+    PondSpotLayout(SpotPose(0.30f, 0.42f, 14f), SpotPose(0.53f, 0.52f, -14f)),
+    PondSpotLayout(SpotPose(0.50f, 0.60f, -18f), SpotPose(0.30f, 0.48f, 8f)),
+    PondSpotLayout(SpotPose(0.38f, 0.36f, 6f), SpotPose(0.58f, 0.43f, -12f)),
+    PondSpotLayout(SpotPose(0.27f, 0.58f, 20f), SpotPose(0.48f, 0.65f, -6f)),
+    PondSpotLayout(SpotPose(0.55f, 0.44f, -8f), SpotPose(0.36f, 0.38f, 16f))
 )
 
 private val PALETTES = mapOf(
@@ -101,7 +96,6 @@ private val PALETTES = mapOf(
         Color(0xFF54927B),
         Color(0xFF10382F),
         isWater = true,
-        isNight = false,
         isSleep = false
     ),
     BcPondGround.GrassClear to GroundPalette(
@@ -110,7 +104,6 @@ private val PALETTES = mapOf(
         Color(0xFF638D5C),
         Color(0xFF1B331F),
         isWater = false,
-        isNight = false,
         isSleep = false
     ),
     BcPondGround.RainWater to GroundPalette(
@@ -119,7 +112,6 @@ private val PALETTES = mapOf(
         Color(0xFF334958),
         Color(0xFF162530),
         isWater = true,
-        isNight = false,
         isSleep = false
     ),
     BcPondGround.WindGrass to GroundPalette(
@@ -128,7 +120,6 @@ private val PALETTES = mapOf(
         Color(0xFF5D8357),
         Color(0xFF182E1D),
         isWater = false,
-        isNight = false,
         isSleep = false
     ),
     BcPondGround.SnowDusk to GroundPalette(
@@ -137,7 +128,6 @@ private val PALETTES = mapOf(
         Color(0xFF62789A),
         Color(0xFF23304A),
         isWater = false,
-        isNight = false,
         isSleep = true
     ),
     BcPondGround.NightPond to GroundPalette(
@@ -146,7 +136,6 @@ private val PALETTES = mapOf(
         Color(0xFF1F384E),
         Color(0xFF070F1A),
         isWater = true,
-        isNight = true,
         isSleep = true
     )
 )
@@ -190,47 +179,27 @@ internal fun DrawScope.drawPond(frame: PondFrame, sprites: PondSprites, rightVei
         BcMoment.Day -> 0.02f
         BcMoment.Evening -> -0.07f
     }
-    val water = ShadowStyle(palette.shadow, dxFactor = momentDx, dyFactor = 0.44f, submerged = true)
-    val ground = ShadowStyle(
-        palette.shadow,
-        dxFactor = momentDx * 0.7f - 0.04f,
-        dyFactor = 0.07f,
-        submerged = false
+    val shadow = ShadowStyle(
+        color = palette.shadow,
+        dxFactor = if (palette.isWater) momentDx else momentDx * 0.7f - 0.04f,
+        dyFactor = if (palette.isWater) 0.44f else 0.07f,
+        submerged = palette.isWater
     )
-    val shadows = PondShadows(water = water, ground = ground)
 
-    drawPondAtmosphere(frame, palette, spot, actors)
-    drawPondProps(t, frame.ground, spot, frogCenter, shadows, sprites)
-    val frogOnPad = frame.ground == BcPondGround.RainWater
-    val frogShadow = if (palette.isWater && !frogOnPad) shadows.water else shadows.ground
-    val frogSize = size.width * if (frogOnPad) 0.155f else 0.180f
-    drawSprite(SpriteDraw(frog.bitmap, frogCenter, frogSize, frog.motion, frogShadow))
-    val duckShadow = if (palette.isWater) shadows.water else shadows.ground
-    drawSprite(SpriteDraw(duck.bitmap, duckCenter, size.width * 0.275f, duck.motion, duckShadow))
+    drawPondAtmosphere(frame, palette, actors)
+    drawSprite(SpriteDraw(frog.bitmap, frogCenter, size.width * 0.180f, frog.motion, shadow))
+    drawSprite(SpriteDraw(duck.bitmap, duckCenter, size.width * 0.275f, duck.motion, shadow))
     drawPondWeather(t, frame.ground)
     drawPondVeils(rightVeil)
 }
 
-private fun DrawScope.drawPondAtmosphere(
-    frame: PondFrame,
-    palette: GroundPalette,
-    spot: PondSpotLayout,
-    actors: PondActors
-) {
+private fun DrawScope.drawPondAtmosphere(frame: PondFrame, palette: GroundPalette, actors: PondActors) {
     val w = size.width
-    val h = size.height
     when {
         palette.isWater -> {
-            val frogOnPad = frame.ground == BcPondGround.RainWater
-            val lotusTarget = if (frogOnPad) {
-                null
-            } else {
-                RippleTarget(Offset(w * spot.prop.x, h * spot.prop.y), w * 0.085f, spot.prop.deg, 3.1f)
-            }
-            val targets = listOfNotNull(
+            val targets = listOf(
                 RippleTarget(actors.duckCenter, w * 0.145f, actors.duck.motion.deg, 0f),
-                RippleTarget(actors.frogCenter, w * if (frogOnPad) 0.13f else 0.095f, actors.frog.motion.deg, 1.7f),
-                lotusTarget
+                RippleTarget(actors.frogCenter, w * 0.095f, actors.frog.motion.deg, 1.7f)
             )
             drawFloatingWaterRipples(frame.seconds, frame.ground, targets, actors.duck.splashProgress)
         }
@@ -286,61 +255,6 @@ private fun DrawScope.drawMomentWash(ground: BcPondGround, moment: BcMoment) {
         radius = radius,
         center = center
     )
-}
-
-private data class PondShadows(val water: ShadowStyle, val ground: ShadowStyle)
-
-private fun DrawScope.drawPondProps(
-    t: Float,
-    ground: BcPondGround,
-    spot: PondSpotLayout,
-    frogCenter: Offset,
-    shadows: PondShadows,
-    sprites: PondSprites
-) {
-    val sway = if (ground == BcPondGround.WindGrass) sin(t * 2.2f) * 3f else 0f
-    val propPos = Offset(size.width * spot.prop.x, size.height * spot.prop.y)
-    when (ground) {
-        BcPondGround.RainWater -> drawSprite(
-            SpriteDraw(
-                sprites.lilyPad,
-                Offset(frogCenter.x, frogCenter.y + size.width * 0.012f),
-                size.width * 0.235f,
-                SpriteMotion(deg = spot.frog.deg * 0.5f, scaleX = 1f, scaleY = 1f),
-                shadows.water
-            )
-        )
-
-        BcPondGround.WaterDay, BcPondGround.NightPond -> drawSprite(
-            SpriteDraw(
-                sprites.lotusPad,
-                propPos,
-                size.width * 0.135f,
-                SpriteMotion(deg = spot.prop.deg, scaleX = 1f, scaleY = 1f),
-                shadows.water
-            )
-        )
-
-        BcPondGround.GrassClear, BcPondGround.WindGrass -> drawSprite(
-            SpriteDraw(
-                sprites.daisies,
-                propPos,
-                size.width * 0.135f,
-                SpriteMotion(deg = spot.prop.deg + sway, scaleX = 1f, scaleY = 1f),
-                shadows.ground
-            )
-        )
-
-        BcPondGround.SnowDusk -> drawSprite(
-            SpriteDraw(
-                sprites.snowStone,
-                propPos,
-                size.width * 0.145f,
-                SpriteMotion(deg = spot.prop.deg, scaleX = 1f, scaleY = 1f),
-                shadows.ground
-            )
-        )
-    }
 }
 
 private fun DrawScope.drawSprite(spec: SpriteDraw) {
