@@ -85,6 +85,15 @@ static class Tests
             Radio.Script[1], "if ($ErrorActionPreference -ne 'Stop') { exit 7 }");
         Check("le script de PowerShell tient en une instruction par ligne et finit par exit 0",
             Radio.Script[Radio.Script.Length - 1], "exit 0");
+        string encoded = Radio.Arguments().Substring(Radio.Arguments().LastIndexOf(' ') + 1);
+        string decoded = System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(encoded));
+        Check("le script part en -EncodedCommand, sans BOM et à l'identique",
+            (decoded[0] == '$') + " " + (decoded == string.Join("\n", Radio.Script)), "True True");
+
+        RunJsonTests();
+        RunHookTests();
+        RunRelayTests();
+        RunInstallTests();
 
         Console.WriteLine(failures == 0 ? "Tous les tests passent." : failures + " test(s) en échec.");
         return failures == 0 ? 0 : 1;
@@ -93,6 +102,198 @@ static class Tests
     static string Names(IList<Entry> sessions)
     {
         return string.Join(",", sessions.Select(e => e.Name + " " + e.State).ToArray());
+    }
+
+    static void RunJsonTests()
+    {
+        JsonObject parsed = Json.ParseObject("{\"a\":1,\"b\":true,\"c\":\"x\\\"y\",\"d\":[1,null,{\"e\":\"ok\"}]}");
+        Check("le JSON lit une chaîne échappée", parsed.GetString("c"), "x\"y");
+        Check("le JSON lit un booléen", (parsed.GetBool("b") == true).ToString(), "True");
+        JsonObject nested = parsed.GetArray("d")[2] as JsonObject;
+        Check("le JSON lit un objet dans un tableau", nested != null ? nested.GetString("e") : null, "ok");
+
+        JsonObject obj = new JsonObject();
+        obj.Set("premier", "un");
+        obj.Set("second", 2);
+        Check("le JSON formaté garde l'ordre des clés",
+            Json.Format(obj).Replace("\r", ""),
+            "{\n  \"premier\": \"un\",\n  \"second\": 2\n}");
+    }
+
+    static void RunHookTests()
+    {
+        HookMessage agWork = Hook.Translate(
+            "{\"hookEventName\":\"PreInvocation\",\"conversationId\":\"conv-1\",\"cwd\":\"C:\\\\projets\\\\Bercail-launcher\"}");
+        Check("Antigravity PreInvocation donne work avec le nom du dossier",
+            agWork.ToContractLine(),
+            Contract.Line(Contract.IdOf("conv-1"), "Bercail-launcher", "work"));
+
+        HookMessage agAsk = Hook.Translate(
+            "{\"hookEventName\":\"PreToolUse\",\"conversationId\":\"conv-1\",\"cwd\":\"C:\\\\projets\\\\bercail\",\"toolCall\":{\"name\":\"ask_question\"}}");
+        Check("Antigravity ask_question donne wait",
+            agAsk.State, "wait");
+
+        HookMessage agTool = Hook.Translate(
+            "{\"hookEventName\":\"PreToolUse\",\"conversationId\":\"conv-1\",\"cwd\":\"C:\\\\projets\\\\bercail\",\"toolCall\":{\"name\":\"run_command\"}}");
+        Check("Antigravity autre outil donne work",
+            agTool.State, "work");
+
+        HookMessage agAfterAsk = Hook.Translate(
+            "{\"hookEventName\":\"PostToolUse\",\"conversationId\":\"conv-1\",\"cwd\":\"C:\\\\projets\\\\bercail\",\"toolCall\":{\"name\":\"ask_question\"}}");
+        Check("Antigravity après ask_question repasse à work",
+            agAfterAsk.State, "work");
+
+        Check("Antigravity après un outil ordinaire est ignoré",
+            (Hook.Translate("{\"hookEventName\":\"PostToolUse\",\"conversationId\":\"conv-1\",\"toolCall\":{\"name\":\"run_command\"}}") == null).ToString(),
+            "True");
+
+        HookMessage agDone = Hook.Translate(
+            "{\"hookEventName\":\"Stop\",\"conversationId\":\"conv-1\",\"workspacePaths\":[\"C:\\\\ws\\\\mon-app\"],\"terminationReason\":\"NO_TOOL_CALL\"}");
+        Check("Antigravity Stop normal donne done et lit workspacePaths",
+            agDone.ToContractLine(),
+            Contract.Line(Contract.IdOf("conv-1"), "mon-app", "done"));
+
+        HookMessage agFail = Hook.Translate(
+            "{\"hookEventName\":\"Stop\",\"conversationId\":\"conv-1\",\"terminationReason\":\"ERROR\",\"error\":\"boom\"}");
+        Check("Antigravity Stop en erreur donne fail avec repli sur antigravity",
+            agFail.ToContractLine(),
+            Contract.Line(Contract.IdOf("conv-1"), "antigravity", "fail"));
+
+        HookMessage agCanceled = Hook.Translate(
+            "{\"hookEventName\":\"Stop\",\"conversationId\":\"conv-1\",\"terminationReason\":\"USER_CANCELED\"}");
+        Check("Antigravity Stop annulé par l'utilisateur donne done : la session reste visible",
+            agCanceled.State, "done");
+
+        // Exemple réel de la doc Antigravity : un sous-agent a son conversationId, mais le rootConversationId du parent.
+        HookMessage agChild = Hook.Translate(
+            "{\"hookEventName\":\"PreInvocation\",\"conversationId\":\"enfant-7\",\"rootConversationId\":\"conv-1\"," +
+            "\"workspacePaths\":[\"C:\\\\ws\\\\mon-app\"],\"cwd\":\"C:\\\\ws\\\\mon-app\",\"modelName\":\"gemini\"," +
+            "\"lastUserInput\":\"secret\",\"invocationNum\":2,\"initialNumSteps\":0}");
+        Check("Antigravity : un sous-agent compte pour la session de son parent",
+            agChild.Id, Contract.IdOf("conv-1"));
+
+        Check("Claude UserPromptSubmit donne work",
+            Hook.Translate("{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"s1\",\"cwd\":\"D:\\\\code\\\\bercail\"}").ToContractLine(),
+            Contract.Line(Contract.IdOf("s1"), "bercail", "work"));
+        Check("Claude AskUserQuestion donne wait",
+            Hook.Translate("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"AskUserQuestion\"}").State,
+            "wait");
+        Check("Claude PermissionRequest donne wait",
+            Hook.Translate("{\"hook_event_name\":\"PermissionRequest\",\"session_id\":\"s1\"}").State,
+            "wait");
+        Check("Claude Notification d'une question (elicitation) donne wait",
+            Hook.Translate("{\"hook_event_name\":\"Notification\",\"session_id\":\"s1\",\"notification_type\":\"elicitation_dialog\"}").State,
+            "wait");
+        Check("Claude Notification idle_prompt, 60 s après la fin, ne change rien",
+            (Hook.Translate("{\"hook_event_name\":\"Notification\",\"session_id\":\"s1\",\"notification_type\":\"idle_prompt\"}") == null).ToString(),
+            "True");
+        Check("Claude après un outil ordinaire (permission accordée) repasse à work",
+            Hook.Translate("{\"hook_event_name\":\"PostToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Bash\"}").State,
+            "work");
+        Check("Claude après un outil en échec repasse à work",
+            Hook.Translate("{\"hook_event_name\":\"PostToolUseFailure\",\"session_id\":\"s1\",\"tool_name\":\"Bash\"}").State,
+            "work");
+        Check("Claude Interrupt (Échap) donne done",
+            Hook.Translate("{\"hook_event_name\":\"Interrupt\",\"session_id\":\"s1\"}").State,
+            "done");
+        Check("Claude Stop donne done",
+            Hook.Translate("{\"hook_event_name\":\"Stop\",\"session_id\":\"s1\"}").State,
+            "done");
+        Check("Claude StopFailure donne fail",
+            Hook.Translate("{\"hook_event_name\":\"StopFailure\",\"session_id\":\"s1\"}").State,
+            "fail");
+        Check("Claude SessionEnd donne off",
+            Hook.Translate("{\"hook_event_name\":\"SessionEnd\",\"session_id\":\"s1\"}").State,
+            "off");
+        Check("un JSON invalide est ignoré sans erreur",
+            (Hook.Translate("{pas du json") == null).ToString(),
+            "True");
+
+        // Journal des inconnus : l'outil et l'événement, ou les seules clés ; jamais une valeur.
+        List<string> log = new List<string>();
+        HookMessage future = Hook.Translate(
+            "{\"hook_event_name\":\"BrandNewEvent\",\"session_id\":\"s1\",\"prompt\":\"secret\"}", log.Add);
+        Check("Claude : un événement inconnu ne change rien et part au journal",
+            (future == null) + " " + string.Join("|", log.ToArray()), "True claude\tBrandNewEvent");
+        log.Clear();
+        Hook.Translate("{\"event\":\"start\",\"thread\":\"secret\",\"dir\":\"C:\\\\x\"}", log.Add);
+        Check("un outil inconnu : seules ses clés partent au journal",
+            string.Join("|", log.ToArray()), "?\tclés : dir,event,thread");
+        log.Clear();
+        Hook.Translate("{\"hook_event_name\":\"Stop\",\"session_id\":\"s1\"}", log.Add);
+        Check("un événement connu n'écrit rien au journal", log.Count.ToString(), "0");
+    }
+
+    static void RunRelayTests()
+    {
+        DateTime t0 = new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc);
+        string work = "{\"sessions\":[{\"id\":\"00000000\",\"name\":\"bercail\",\"state\":\"work\"}]}";
+        string done = "{\"sessions\":[{\"id\":\"00000000\",\"name\":\"bercail\",\"state\":\"done\"}]}";
+
+        Check("le relais ignore une seconde ligne identique avant 60 s",
+            Relay.ShouldSend(work, work, t0, t0.AddSeconds(59)).ToString(), "False");
+        Check("le relais renvoie une ligne identique après 60 s pour rafraîchir le téléphone",
+            Relay.ShouldSend(work, work, t0, t0.AddSeconds(60)).ToString(), "True");
+        Check("le relais envoie tout de suite un changement d'état",
+            Relay.ShouldSend(done, work, t0, t0.AddSeconds(1)).ToString(), "True");
+    }
+
+    static void RunInstallTests()
+    {
+        Check("une adresse Bluetooth s'affiche en paires hexadécimales",
+            PairedBluetooth.FormatAddress(0xAABBCCDDEE01UL), "AA:BB:CC:DD:EE:01");
+
+        string exe = @"C:\Users\moi\AppData\Local\Bercail\envoyer.exe";
+
+        string agBefore = "{\n  \"autre-hook\": {\n    \"Stop\": []\n  }\n}";
+        string agMerged = HookConfig.MergeAntigravity(agBefore, exe);
+        JsonObject agObj = Json.ParseObject(agMerged);
+        Check("MergeAntigravity garde les autres hooks",
+            agObj.ContainsKey("autre-hook").ToString(), "True");
+        Check("MergeAntigravity ajoute bercail-compagnon",
+            (agObj.GetObject("bercail-compagnon") != null).ToString(), "True");
+        Check("MergeAntigravity est idempotent",
+            HookConfig.MergeAntigravity(agMerged, exe), agMerged);
+
+        string agRemoved = HookConfig.RemoveAntigravity(agMerged);
+        JsonObject agAfter = Json.ParseObject(agRemoved);
+        Check("RemoveAntigravity retire bercail-compagnon et garde le reste",
+            (agAfter.ContainsKey("autre-hook") && !agAfter.ContainsKey("bercail-compagnon")).ToString(), "True");
+
+        string claudeBefore = "{\n  \"model\": \"opus\",\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \"echo autre\"\n          }\n        ]\n      }\n    ]\n  }\n}";
+        string claudeMerged = HookConfig.MergeClaude(claudeBefore, exe);
+        JsonObject claudeObj = Json.ParseObject(claudeMerged);
+        Check("MergeClaude garde les autres réglages",
+            claudeObj.GetString("model"), "opus");
+        Check("MergeClaude garde les autres hooks Stop",
+            claudeObj.GetObject("hooks").GetArray("Stop").Count.ToString(), "2");
+        JsonObject stopHandler = ((claudeObj.GetObject("hooks").GetArray("Stop")[1] as JsonObject)
+            .GetArray("hooks")[0] as JsonObject);
+        Check("MergeClaude écrit la forme exec, sans shell (marche aussi sans Git Bash)",
+            stopHandler.GetString("command") + " " + string.Join(" ", stopHandler.GetArray("args").Select(a => (string)a).ToArray()),
+            exe + " hook");
+        Check("MergeClaude écoute tous les PostToolUse, et Interrupt",
+            ((claudeObj.GetObject("hooks").GetArray("PostToolUse")[0] as JsonObject).ContainsKey("matcher")) + " " +
+            (claudeObj.GetObject("hooks").GetArray("Interrupt") != null),
+            "False True");
+        Check("MergeClaude limite Notification aux vraies questions",
+            (claudeObj.GetObject("hooks").GetArray("Notification")[0] as JsonObject).GetString("matcher"),
+            "elicitation_dialog|elicitation_url_dialog");
+
+        string oldInstall = "{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"C:/x/envoyer.exe\\\" hook\"}]}]," +
+            "\"Notification\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"\\\"C:/x/envoyer.exe\\\" hook\"}]}]}}";
+        JsonObject upgraded = Json.ParseObject(HookConfig.MergeClaude(oldInstall, exe));
+        Check("MergeClaude remplace l'ancienne forme texte au lieu de la doubler",
+            upgraded.GetObject("hooks").GetArray("Stop").Count + " " +
+            (upgraded.GetObject("hooks").GetArray("Notification")[0] as JsonObject).GetString("matcher"),
+            "1 elicitation_dialog|elicitation_url_dialog");
+        Check("MergeClaude est idempotent",
+            HookConfig.MergeClaude(claudeMerged, exe), claudeMerged);
+
+        string claudeRemoved = HookConfig.RemoveClaude(claudeMerged);
+        JsonObject claudeAfter = Json.ParseObject(claudeRemoved);
+        Check("RemoveClaude retire uniquement Bercail et garde l'autre hook Stop",
+            claudeAfter.GetObject("hooks").GetArray("Stop").Count.ToString(), "1");
     }
 
     static void Check(string name, string actual, string expected)

@@ -12,4 +12,13 @@
     <uses-permission
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+
+    <application>
+        <!-- Serves the PC companion sources archive to Quick Share or Bluetooth when the user sends it. -->
+        <provider
+            android:name=".CompanionKitProvider"
+            android:authorities="${applicationId}.companion.kit"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
 </manifest>

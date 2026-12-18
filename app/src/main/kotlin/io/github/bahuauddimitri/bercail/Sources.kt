@@ -6,6 +6,7 @@ import android.util.Log
 import io.github.bahuauddimitri.bercail.core.domain.agenda.AgendaSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppsSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.Phone
+import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionKit
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionLink
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionNap
 import io.github.bahuauddimitri.bercail.core.domain.companion.ScreenRotation
@@ -23,6 +24,7 @@ import io.github.bahuauddimitri.bercail.data.agenda.DeviceAgenda
 import io.github.bahuauddimitri.bercail.data.apps.DeviceApps
 import io.github.bahuauddimitri.bercail.data.apps.DevicePhone
 import io.github.bahuauddimitri.bercail.data.companion.BluetoothCompanion
+import io.github.bahuauddimitri.bercail.data.companion.DeviceCompanionKit
 import io.github.bahuauddimitri.bercail.data.companion.DeviceDeskPosture
 import io.github.bahuauddimitri.bercail.data.companion.DeviceRotation
 import io.github.bahuauddimitri.bercail.data.companion.DeviceScreenTimeout
@@ -141,6 +143,9 @@ class Sources(
     /** The quick nap: the screen timeout shortened on the home screen, charging and on its side. */
     val nap = CompanionNap(settings, DeviceDeskPosture(context), DeviceScreenTimeout(context))
 
+    /** Shares the packaged PC companion sources from the phone to the PC. */
+    val companionKit: CompanionKit = DeviceCompanionKit(context)
+
     private val updateParts = update ?: UpdateParts.onPhone(context, background)
 
     /** Bercail updating itself as the home screen comes and goes. */
@@ -162,8 +167,18 @@ class Sources(
 
     fun searchViewModel() = SearchViewModel(apps, phone, clock, agenda, messages, waiting.home, settings, updater)
 
-    fun settingsViewModel() =
-        SettingsViewModel(settings, apps, phone, updater, access, OpenMeteoCities(), mediaApps, messages, rotation)
+    fun settingsViewModel() = SettingsViewModel(
+        settings,
+        apps,
+        phone,
+        updater,
+        access,
+        OpenMeteoCities(),
+        mediaApps,
+        messages,
+        rotation,
+        companionKit
+    )
 
     /** The home screen just went away: a version that is ready may take over. */
     fun onHomeHidden() {

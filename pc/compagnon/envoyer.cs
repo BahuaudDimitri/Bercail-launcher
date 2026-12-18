@@ -8,8 +8,10 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -334,23 +336,27 @@ static class Radio
         "exit 0"
     };
 
+    /// <summary>
+    /// Le script passe en -EncodedCommand (UTF-16 en base64), pas par l'entrée standard : le StandardInput de
+    /// .NET Framework prend l'encodage de la console et, en UTF-8, écrit un BOM dès Process.Start, que PowerShell lit
+    /// comme le début de la première instruction (exit 7). Ici, aucun encodage de console n'entre en jeu.
+    /// </summary>
+    public static string Arguments()
+    {
+        string script = string.Join("\n", Script);
+        return "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+    }
+
     /// <summary>0 si le Bluetooth a été coupé puis rallumé ; sinon le code de PowerShell.</summary>
     public static int Cycle()
     {
-        ProcessStartInfo start = new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -Command -");
+        ProcessStartInfo start = new ProcessStartInfo("powershell.exe", Arguments());
         start.UseShellExecute = false;
-        start.RedirectStandardInput = true;
         start.CreateNoWindow = true;
-        // Le StandardInput de .NET Framework prend l'encodage d'entrée de la console et, en UTF-8, écrit un BOM dès
-        // le lancement : PowerShell le lirait comme le début de la première instruction. D'où un UTF-8 sans BOM.
-        Encoding console = Console.InputEncoding;
         try
         {
-            Console.InputEncoding = new UTF8Encoding(false);
             using (Process shell = Process.Start(start))
             {
-                foreach (string line in Script) shell.StandardInput.WriteLine(line);
-                shell.StandardInput.Close();
                 if (!shell.WaitForExit(30000)) return 5;
                 return shell.ExitCode;
             }
@@ -358,10 +364,6 @@ static class Radio
         catch (System.ComponentModel.Win32Exception)
         {
             return 6;
-        }
-        finally
-        {
-            Console.InputEncoding = console;
         }
     }
 }
@@ -468,18 +470,386 @@ sealed class Session : IDisposable
     }
 }
 
+/// <summary>
+/// Relais local en arrière-plan : reçoit les messages des hooks via un tube nommé Windows et garde la connexion
+/// Bluetooth ouverte vers le téléphone, en gérant le verrou de session (Win + L).
+/// </summary>
+static class Relay
+{
+    public const string StopCommand = "__quit__";
+    public const string ClearCommand = "__vider__";
+    public const int RefreshSeconds = 60;
+
+    static readonly object Gate = new object();
+    static readonly AutoResetEvent Signal = new AutoResetEvent(false);
+    static List<Entry> sessions = new List<Entry>();
+    static string pendingLine;
+    static bool locked;
+    static bool stopping;
+
+    public static string PipeName()
+    {
+        return "bercail-compagnon-" + Environment.UserName;
+    }
+
+    public static bool ShouldSend(string line, string lastSentLine, DateTime lastSentUtc, DateTime nowUtc)
+    {
+        if (string.IsNullOrEmpty(line)) return false;
+        if (line != lastSentLine) return true;
+        return (nowUtc - lastSentUtc).TotalSeconds >= RefreshSeconds;
+    }
+
+    public static int Run(bool stopFlag)
+    {
+        if (stopFlag)
+        {
+            StopRunning();
+            return 0;
+        }
+
+        bool created;
+        using (Mutex mutex = new Mutex(true, "Local\\BercailCompagnonRelais", out created))
+        {
+            if (!created) return 0;
+
+            SystemEvents.SessionSwitch += OnSessionSwitch;
+            Thread worker = new Thread(BluetoothLoop);
+            worker.IsBackground = true;
+            worker.Start();
+
+            try
+            {
+                lock (Gate)
+                {
+                    sessions = Program.Stored();
+                }
+                ServePipe();
+            }
+            finally
+            {
+                lock (Gate)
+                {
+                    stopping = true;
+                }
+                Signal.Set();
+                SystemEvents.SessionSwitch -= OnSessionSwitch;
+                worker.Join(1500);
+            }
+            return 0;
+        }
+    }
+
+    public static void EnsureRunningAndSend(string line)
+    {
+        if (TrySendToPipe(line, 120)) return;
+        StartDetached();
+        for (int i = 0; i < 8; i++)
+        {
+            Thread.Sleep(60);
+            if (TrySendToPipe(line, 120)) return;
+        }
+    }
+
+    public static bool StopRunning()
+    {
+        return TrySendToPipe(StopCommand, 200);
+    }
+
+    /// <summary>
+    /// Passe par le relais s'il tourne, sans jamais le lancer. Le relais tient la connexion au téléphone : une
+    /// seconde connexion échouerait (AddressAlreadyInUse) et sa liste écraserait la nôtre.
+    /// </summary>
+    public static bool TrySend(string line)
+    {
+        return TrySendToPipe(line, 200);
+    }
+
+    static void StartDetached()
+    {
+        string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+        STARTUPINFO si = new STARTUPINFO();
+        si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+        PROCESS_INFORMATION pi;
+        const uint DetachedNoWindow = 0x08000008; // CREATE_NO_WINDOW | DETACHED_PROCESS
+        StringBuilder cmdLine = new StringBuilder("\"" + exe + "\" relais");
+        if (CreateProcess(exe, cmdLine, IntPtr.Zero, IntPtr.Zero, false, DetachedNoWindow,
+            IntPtr.Zero, Path.GetDirectoryName(exe), ref si, out pi))
+        {
+            CloseHandle(pi.hProcess);
+            CloseHandle(pi.hThread);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct STARTUPINFO
+    {
+        public int cb;
+        public string lpReserved;
+        public string lpDesktop;
+        public string lpTitle;
+        public int dwX;
+        public int dwY;
+        public int dwXSize;
+        public int dwYSize;
+        public int dwXCountChars;
+        public int dwYCountChars;
+        public int dwFillAttribute;
+        public int dwFlags;
+        public short wShowWindow;
+        public short cbReserved2;
+        public IntPtr lpReserved2;
+        public IntPtr hStdInput;
+        public IntPtr hStdOutput;
+        public IntPtr hStdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PROCESS_INFORMATION
+    {
+        public IntPtr hProcess;
+        public IntPtr hThread;
+        public int dwProcessId;
+        public int dwThreadId;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool CreateProcess(
+        string lpApplicationName,
+        StringBuilder lpCommandLine,
+        IntPtr lpProcessAttributes,
+        IntPtr lpThreadAttributes,
+        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles,
+        uint dwCreationFlags,
+        IntPtr lpEnvironment,
+        string lpCurrentDirectory,
+        ref STARTUPINFO lpStartupInfo,
+        out PROCESS_INFORMATION lpProcessInformation);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool CloseHandle(IntPtr hObject);
+
+    static bool TrySendToPipe(string line, int timeoutMs)
+    {
+        try
+        {
+            using (NamedPipeClientStream client = new NamedPipeClientStream(".", PipeName(), PipeDirection.Out))
+            {
+                client.Connect(timeoutMs);
+                byte[] data = new UTF8Encoding(false).GetBytes(line + "\n");
+                client.Write(data, 0, data.Length);
+                client.Flush();
+                return true;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    static void ServePipe()
+    {
+        Encoding utf8 = new UTF8Encoding(false);
+        string pipeName = PipeName();
+        while (true)
+        {
+            lock (Gate)
+            {
+                if (stopping) return;
+            }
+            try
+            {
+                using (NamedPipeServerStream server = new NamedPipeServerStream(pipeName, PipeDirection.In, 4))
+                {
+                    server.WaitForConnection();
+                    using (StreamReader reader = new StreamReader(server, utf8))
+                    {
+                        string line = reader.ReadLine();
+                        if (string.IsNullOrWhiteSpace(line)) continue;
+                        if (line == StopCommand)
+                        {
+                            lock (Gate)
+                            {
+                                stopping = true;
+                            }
+                            Signal.Set();
+                            return;
+                        }
+                        if (line == ClearCommand)
+                        {
+                            lock (Gate)
+                            {
+                                sessions = new List<Entry>();
+                                try { Program.Store(sessions); } catch { }
+                                if (!locked) pendingLine = Contract.Line(sessions);
+                            }
+                            Signal.Set();
+                            continue;
+                        }
+                        string[] parts = line.Split('\t');
+                        if (parts.Length != 3 || parts[0].Length != 8 || !Contract.IsState(parts[2])) continue;
+                        lock (Gate)
+                        {
+                            sessions = Sessions.Update(sessions, parts[0], parts[1], parts[2]);
+                            try { Program.Store(sessions); } catch { }
+                            if (!locked) pendingLine = Contract.Line(Presence.Shown(sessions, false));
+                        }
+                        Signal.Set();
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore une connexion cliente interrompue et continue d'écouter.
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    static void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason != SessionSwitchReason.SessionLock && e.Reason != SessionSwitchReason.SessionUnlock) return;
+        lock (Gate)
+        {
+            locked = e.Reason == SessionSwitchReason.SessionLock;
+            pendingLine = Contract.Line(Presence.Shown(sessions, locked));
+        }
+        Signal.Set();
+    }
+
+    static void BluetoothLoop()
+    {
+        Socket socket = null;
+        string lastSentLine = null;
+        DateTime lastSentUtc = DateTime.MinValue;
+        try
+        {
+            while (true)
+            {
+                string toSend = null;
+                bool shouldStop;
+                lock (Gate)
+                {
+                    shouldStop = stopping;
+                    if (!shouldStop)
+                    {
+                        toSend = pendingLine;
+                        pendingLine = null;
+                    }
+                }
+                if (shouldStop) return;
+                if (toSend == null)
+                {
+                    Signal.WaitOne();
+                    continue;
+                }
+                if (!ShouldSend(toSend, lastSentLine, lastSentUtc, DateTime.UtcNow)) continue;
+
+                if (SendWithRetry(ref socket, toSend))
+                {
+                    lastSentLine = toSend;
+                    lastSentUtc = DateTime.UtcNow;
+                }
+            }
+        }
+        finally
+        {
+            CloseQuietly(ref socket);
+        }
+    }
+
+    static bool SendWithRetry(ref Socket socket, string line)
+    {
+        byte[] payload = new UTF8Encoding(false).GetBytes(line + "\n");
+        if (socket != null)
+        {
+            if (TryWrite(socket, payload)) return true;
+            CloseQuietly(ref socket);
+        }
+
+        foreach (int delay in Retry.DelaysSeconds)
+        {
+            if (delay > 0)
+            {
+                if (Signal.WaitOne(delay * 1000))
+                {
+                    lock (Gate)
+                    {
+                        if (stopping || pendingLine != null) return false;
+                    }
+                }
+            }
+            try
+            {
+                socket = Bluetooth.Connect(Program.Address());
+                Unstick.Succeeded();
+                if (TryWrite(socket, payload)) return true;
+                CloseQuietly(ref socket);
+            }
+            catch (FileNotFoundException)
+            {
+                CloseQuietly(ref socket);
+                return false;
+            }
+            catch (SocketException e)
+            {
+                CloseQuietly(ref socket);
+                Unstick.Failed(e);
+            }
+        }
+        return false;
+    }
+
+    static bool TryWrite(Socket socket, byte[] payload)
+    {
+        try
+        {
+            socket.Send(payload);
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    static void CloseQuietly(ref Socket socket)
+    {
+        if (socket == null) return;
+        try
+        {
+            socket.Close();
+        }
+        catch
+        {
+        }
+        socket = null;
+    }
+}
+
 static class Program
 {
-    const string AddressFile = "compagnon.local.txt";
+    public const string AddressFile = "compagnon.local.txt";
     const string SessionsFile = "compagnon.sessions.txt";
 
     static int Main(string[] args)
     {
-        Console.OutputEncoding = new UTF8Encoding(false);
+        try { Console.OutputEncoding = new UTF8Encoding(false); } catch { }
         try
         {
             if (args.Length == 1 && args[0] == "--test") return Tests.Run();
             if (args.Length == 0) return Interactive();
+            if (args[0] == "hook") return RunHook();
+            if (args[0] == "relais") return Relay.Run(args.Length > 1 && args[1] == "--stop");
+            if (args[0] == "appareils") return Installer.RunDevices();
+            if (args[0] == "installer") return Installer.RunInstall(args);
+            if (args[0] == "desinstaller") return Installer.RunUninstall(args);
             if (args[0] == "essai") return Trial(args.Length > 1 ? int.Parse(args[1]) : 20);
             if (args[0] == "reveil") return Unstick.Cycle();
             if (args[0] == "demo") return RunDemo(args.Length > 1 ? int.Parse(args[1]) : 3);
@@ -503,11 +873,35 @@ static class Program
         Console.WriteLine("envoyer.exe essai [20]                      alterne work et wait, une fois toutes les 3 s");
         Console.WriteLine("envoyer.exe demo [3]                        une session, puis plusieurs, 8 s par étape, 3 tours");
         Console.WriteLine("envoyer.exe reveil                          coupe et rallume le Bluetooth du PC");
+        Console.WriteLine("envoyer.exe installer [options]             installe le compagnon et branche les hooks détectés");
+        Console.WriteLine("envoyer.exe desinstaller                    retire les hooks et l'exécutable installé");
+        Console.WriteLine("envoyer.exe appareils                       liste les appareils Bluetooth appairés");
+        Console.WriteLine("envoyer.exe relais [--stop]                 garde la connexion ouverte pour les hooks");
+        Console.WriteLine("envoyer.exe hook                            lit un événement de hook sur stdin et l'envoie");
         Console.WriteLine("envoyer.exe --test                          joue les tests du contrat");
         Console.WriteLine("L'adresse Bluetooth du téléphone se met dans " + AddressFile + ", à côté du .exe.");
         return 1;
     }
 
+    static int RunHook()
+    {
+        try
+        {
+            string input;
+            using (StreamReader reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)))
+            {
+                input = reader.ReadToEnd();
+            }
+            HookMessage message = Hook.Translate(input, UnknownLog.Append);
+            if (message != null) Relay.EnsureRunningAndSend(message.ToPipeLine());
+        }
+        catch
+        {
+            // Un hook ne doit jamais bloquer ou faire échouer l'agent.
+        }
+        Console.WriteLine("{}");
+        return 0;
+    }
     static string DefaultName()
     {
         return Contract.FolderName(Environment.CurrentDirectory);
@@ -527,13 +921,13 @@ static class Program
         return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SessionsFile);
     }
 
-    static List<Entry> Stored()
+    public static List<Entry> Stored()
     {
         string file = StorePath();
         return File.Exists(file) ? Sessions.Read(File.ReadAllText(file)) : new List<Entry>();
     }
 
-    static void Store(IList<Entry> sessions)
+    public static void Store(IList<Entry> sessions)
     {
         File.WriteAllText(StorePath(), Sessions.Write(sessions), new UTF8Encoding(false));
     }
@@ -545,7 +939,13 @@ static class Program
     static int Once(string state, string name, string session)
     {
         string folder = name ?? DefaultName();
-        List<Entry> sessions = Sessions.Update(Stored(), Contract.IdOf(session ?? folder), folder, state);
+        string id = Contract.IdOf(session ?? folder);
+        if (Relay.TrySend(new HookMessage(id, folder, state).ToPipeLine()))
+        {
+            Console.WriteLine("Confié au relais, qui tient la connexion au téléphone.");
+            return 0;
+        }
+        List<Entry> sessions = Sessions.Update(Stored(), id, folder, state);
         Store(sessions);
         return SendOnce(sessions);
     }
@@ -553,6 +953,11 @@ static class Program
     /// <summary>Oublie toutes les sessions : le téléphone passe au noir.</summary>
     static int Clear()
     {
+        if (Relay.TrySend(Relay.ClearCommand))
+        {
+            Console.WriteLine("Confié au relais : le téléphone passe au noir.");
+            return 0;
+        }
         List<Entry> none = new List<Entry>();
         Store(none);
         return SendOnce(none);
@@ -700,7 +1105,7 @@ static class Program
         socket.Send(line);
     }
 
-    static ulong Address()
+    public static ulong Address()
     {
         string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, AddressFile);
         if (!File.Exists(file))

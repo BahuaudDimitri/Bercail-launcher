@@ -10,8 +10,11 @@ répond jamais.
 
 ## Construire (Windows, sans rien installer)
 
-Double-cliquer `construire.bat` : il compile `envoyer.exe` avec le `csc.exe` de .NET Framework 4, déjà présent
-sur Windows, puis joue les tests du contrat (« Tous les tests passent. »).
+Double-cliquer `installer.bat` sur un nouveau PC : il compile `envoyer.exe` avec le `csc.exe` de .NET Framework 4
+(déjà présent sur Windows), joue les tests, puis lance l'assistant d'installation (sélection du Pixel appairé et
+branchement automatique d'Antigravity / Claude Code).
+
+Ou simplement `construire.bat` pour compiler et lancer les tests (« Tous les tests passent. »).
 
 Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth du Pixel sur une ligne
 (`AA:BB:CC:DD:EE:FF`, dans Réglages > À propos du téléphone). Ce fichier reste sur le PC (ignoré par git).
@@ -23,19 +26,49 @@ Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth 
 | `envoyer.exe work` (ou `wait`, `done`, `fail`, `off`) | Change l'état de la session du dossier courant (`off` la retire), puis envoie toute la liste et ferme la connexion. Sans réponse, nouvel essai après 5, 10, 30 et 60 s, puis abandon |
 | `envoyer.exe wait api` | La même chose pour la session nommée `api` : plusieurs noms, plusieurs sessions |
 | `envoyer.exe wait api <session_id>` | Pour les hooks, plus tard : l'id vient de la vraie session (son SHA-256), le nom reste celui du dossier |
-| `envoyer.exe vider` | Oublie toutes les sessions : le téléphone passe au noir |
+| `envoyer.exe vider` | Oublie toutes les sessions : le téléphone passe au noir. Si le relais tourne, `vider` comme `work`, `wait`… passent par lui, qui tient déjà la connexion |
 | `envoyer.exe` | Connexion gardée ouverte : `1`, `2`, `3` choisissent une session, puis `w` travaille, `a` t'attend, `f` a fini, `e` a échoué, `o` fermée, `q` quitter |
 | `envoyer.exe demo` (ou `demo 5`) | Une session et ses quatre visages, puis deux et trois sessions (témoins, celle qui attend devant, leur nombre), 8 s par étape, 3 tours, puis noir. Comme `envoyer.exe` seul, réessaie la première connexion après 5, 10, 30 et 60 s |
 | `envoyer.exe essai 20` | 20 envois alternés work / wait, un toutes les 3 s, connexion ouverte, avec le temps de chacun |
 | `envoyer.exe reveil` | Coupe et rallume le Bluetooth du PC (2 s coupé), sans droits d'administrateur |
-| `envoyer.exe --test` | Les tests du contrat |
+| `envoyer.exe installer` | Copie `envoyer.exe` dans `%LOCALAPPDATA%\Bercail`, choisit le Pixel appairé et branche Antigravity / Claude Code |
+| `envoyer.exe desinstaller` | Retire les hooks Bercail d'Antigravity / Claude Code et supprime l'exécutable installé |
+| `envoyer.exe appareils` | Liste les appareils Bluetooth déjà appairés sur Windows (sans scan radio) |
+| `envoyer.exe relais [--stop]` | Garde la connexion ouverte pour les hooks via un tube nommé local (démarré automatiquement) |
+| `envoyer.exe hook` | Lit un événement de hook (Antigravity ou Claude Code) sur `stdin`, le transmet au relais et répond `{}` |
+| `envoyer.exe --test` | Les tests du contrat, du réveil Bluetooth, des hooks et de l'installation |
 
-Avec la connexion gardée ouverte (`envoyer.exe` seul ou `demo`), verrouiller la session Windows (Win + L) met le
+Avec la connexion gardée ouverte (`envoyer.exe` seul, `demo` ou `relais`), verrouiller la session Windows (Win + L) met le
 téléphone au noir ; la déverrouiller renvoie la liste. Côté téléphone, « travaille » en tête sans nouvelles pendant
 10 minutes rend le visage somnolent.
 
-Le nom envoyé est celui du dossier courant ou celui donné (coupé à 12 caractères), l'id le début du SHA-256 de la
-session ou du nom : jamais de prompt, de code ni de chemin complet. Les vraies sessions Claude Code viendront par les hooks, plus tard.
+En mode manuel (`work`, `demo`…), le nom envoyé est celui du dossier courant ou celui donné (coupé à 12 caractères),
+l'id le début du SHA-256 de la session ou du nom. En mode `hook`, `envoyer.exe` lit l'identifiant de session et le
+dossier directement depuis l'événement Antigravity (`~/.gemini/config/hooks.json`) ou Claude Code
+(`~/.claude/settings.json`), sans jamais envoyer de prompt, de code ni de chemin complet.
+
+## Hooks : ce que Bercail comprend de chaque outil
+
+Le téléphone ne connaît que le contrat ci-dessus. Tout ce qui est propre à un outil (Claude Code, Antigravity…)
+reste ici, dans `Hook.cs` : un adaptateur par outil, avec sa table événement → état.
+
+| Outil | work | wait | done | fail | off |
+|---|---|---|---|---|---|
+| Claude Code | `UserPromptSubmit`, `PreToolUse`, `PostToolUse` (tous outils), `PostToolUseFailure` | `PreToolUse` AskUserQuestion, `PermissionRequest`, `Notification` elicitation | `Stop`, `Interrupt` (Échap) | `StopFailure` | `SessionEnd` |
+| Antigravity | `PreInvocation`, `PreToolUse`, `PostToolUse` ask_question | `PreToolUse` ask_question | `Stop` (annulé compris) | `Stop` en erreur ou à court de budget | |
+
+Antigravity n'a pas d'événement de permission : quand il attend ton feu vert, le visage reste « travaille ». Ses
+sous-agents comptent pour la session de leur parent (`rootConversationId`).
+
+Un événement qu'aucune table ne connaît ne change rien et s'écrit dans `compagnon.inconnus.txt`, à côté du `.exe` :
+l'outil et le nom de l'événement, ou les seules clés du JSON pour un outil inconnu, jamais une valeur. C'est le
+premier endroit où regarder après une mise à jour d'un outil.
+
+Ajouter un outil : une classe `AgentAdapter` dans `Hook.cs` et sa ligne dans `Hook.Adapters`, des tests qui rejouent
+ses vrais événements (copiés de sa doc ou de `compagnon.inconnus.txt`), et son branchement dans `Install.cs`.
+
+L'installeur sauvegarde `settings.json` / `hooks.json` (`.bercail-AAAAMMJJ-HHMMSS.bak`) avant chaque changement.
+Pour Claude Code, il écrit la forme exec (`command` + `args`), sans shell : elle marche avec ou sans Git Bash.
 
 ## Pourquoi du C#
 

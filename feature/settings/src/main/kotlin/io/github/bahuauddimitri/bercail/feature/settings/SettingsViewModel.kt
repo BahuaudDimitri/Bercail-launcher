@@ -15,6 +15,7 @@ import io.github.bahuauddimitri.bercail.core.domain.apps.IconPack
 import io.github.bahuauddimitri.bercail.core.domain.apps.Phone
 import io.github.bahuauddimitri.bercail.core.domain.apps.dockOf
 import io.github.bahuauddimitri.bercail.core.domain.apps.iconPackShown
+import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionKit
 import io.github.bahuauddimitri.bercail.core.domain.companion.ScreenRotation
 import io.github.bahuauddimitri.bercail.core.domain.companion.companionSourceLine
 import io.github.bahuauddimitri.bercail.core.domain.companion.napSourceLine
@@ -111,10 +112,12 @@ data class SettingsUiState(
 }
 
 /** What the settings screen does. Every change is stored at once. */
+@Suppress("TooManyFunctions") // One per action of the screen.
 interface SettingsActions {
     fun onIdleBackground(background: IdleBackground)
     fun onDrawerExpandedAtStart(expanded: Boolean)
     fun onCompanionEnabled(enabled: Boolean)
+    fun onShareCompanionKit()
     fun onToggleDockApp(appId: String)
 
     /** Puts the app at place [from] of the dock at place [to], the others shifting (places from 0). */
@@ -142,7 +145,8 @@ class SettingsViewModel(
     cities: CitySearch,
     mediaApps: MediaAppsSource,
     messages: MessagesSource,
-    rotation: ScreenRotation
+    rotation: ScreenRotation,
+    private val companionKit: CompanionKit = CompanionKit {}
 ) : ViewModel(),
     SettingsActions {
     /** The choice of the place of the weather, with its search for a city. */
@@ -184,6 +188,8 @@ class SettingsViewModel(
     override fun onDrawerExpandedAtStart(expanded: Boolean) = change { it.copy(drawerExpandedAtStart = expanded) }
 
     override fun onCompanionEnabled(enabled: Boolean) = change { it.copy(companionEnabled = enabled) }
+
+    override fun onShareCompanionKit() = companionKit.share()
 
     override fun onToggleDockApp(appId: String) {
         val installed = state.value.apps.map { it.id }
