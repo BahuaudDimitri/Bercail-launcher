@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcColors
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMoment
 import kotlin.math.PI
 import kotlin.math.cos
@@ -55,6 +57,13 @@ private data class PondSpotLayout(val duck: SpotPose, val frog: SpotPose, val pr
 private data class SpriteMotion(val deg: Float, val scaleX: Float, val scaleY: Float, val liftPx: Float = 0f)
 
 private data class ShadowStyle(val color: Color, val dxFactor: Float, val dyFactor: Float, val submerged: Boolean)
+
+private data class PondActors(
+    val duckCenter: Offset,
+    val frogCenter: Offset,
+    val duck: CompanionPose,
+    val frog: CompanionPose
+)
 
 private data class SpriteDraw(
     val bitmap: ImageBitmap,
@@ -163,14 +172,19 @@ internal fun DrawScope.drawPond(frame: PondFrame, sprites: PondSprites, rightVei
     val t = frame.seconds
     drawSoftLightGlints(t, frame.ground)
 
-    val duckX = size.width * spot.duck.x + if (palette.isWater) sin(t * 0.45f) * 8f else 0f
-    val duckBob = if (palette.isSleep) 0f else sin(t * 1.15f) * if (palette.isWater) 9f else 3.5f
-    val duckCenter = Offset(duckX, size.height * spot.duck.y + duckBob)
-    val frogBob = if (palette.isSleep) 0f else cos(t * 1.25f + 1f) * if (palette.isWater) 7f else 2.5f
-    val frogCenter = Offset(size.width * spot.frog.x, size.height * spot.frog.y + frogBob)
+    val waterScale = if (palette.isWater) 1f else 0f
+    val bobAmp = when {
+        palette.isSleep -> 0f
+        palette.isWater -> 1f
+        else -> 0.38f
+    }
+    val duckX = size.width * spot.duck.x + sin(t * 0.45f) * 8f * waterScale
+    val duckCenter = Offset(duckX, size.height * spot.duck.y + sin(t * 1.15f) * 9f * bobAmp)
+    val frogCenter = Offset(size.width * spot.frog.x, size.height * spot.frog.y + cos(t * 1.25f + 1f) * 7f * bobAmp)
 
     val duck = duckPoseAt(frame, spot.duck.deg, palette.isSleep, sprites)
     val frog = frogPoseAt(frame, spot.frog.deg, palette.isSleep, sprites)
+    val actors = PondActors(duckCenter, frogCenter, duck, frog)
     val momentDx = when (frame.moment) {
         BcMoment.Morning -> 0.07f
         BcMoment.Day -> 0.02f
@@ -185,32 +199,76 @@ internal fun DrawScope.drawPond(frame: PondFrame, sprites: PondSprites, rightVei
     )
     val shadows = PondShadows(water = water, ground = ground)
 
-    val frogOnPad = frame.ground == BcPondGround.RainWater
-    if (palette.isWater) {
-        val targets = buildList {
-            add(RippleTarget(duckCenter, size.width * 0.145f, duck.motion.deg, 0f))
-            add(RippleTarget(frogCenter, size.width * if (frogOnPad) 0.13f else 0.095f, frog.motion.deg, 1.7f))
-            if (!frogOnPad) {
-                val propOffset = Offset(size.width * spot.prop.x, size.height * spot.prop.y)
-                add(RippleTarget(propOffset, size.width * 0.085f, spot.prop.deg, 3.1f))
-            }
-        }
-        drawFloatingWaterRipples(t, frame.ground, targets, duck.splashProgress)
-    } else if (frame.ground == BcPondGround.SnowDusk) {
-        drawSnowFootprints(duckCenter, duck.motion.deg, frogCenter, frog.motion.deg)
-    } else {
-        drawMeadowDetails(t, wind = frame.ground == BcPondGround.WindGrass)
-    }
-
+    drawPondAtmosphere(frame, palette, spot, actors)
     drawPondProps(t, frame.ground, spot, frogCenter, shadows, sprites)
+    val frogOnPad = frame.ground == BcPondGround.RainWater
     val frogShadow = if (palette.isWater && !frogOnPad) shadows.water else shadows.ground
     val frogSize = size.width * if (frogOnPad) 0.155f else 0.180f
     drawSprite(SpriteDraw(frog.bitmap, frogCenter, frogSize, frog.motion, frogShadow))
     val duckShadow = if (palette.isWater) shadows.water else shadows.ground
     drawSprite(SpriteDraw(duck.bitmap, duckCenter, size.width * 0.275f, duck.motion, duckShadow))
     drawPondWeather(t, frame.ground)
-    drawTopVeil()
-    if (rightVeil) drawRightVeil()
+    drawPondVeils(rightVeil)
+}
+
+private fun DrawScope.drawPondAtmosphere(
+    frame: PondFrame,
+    palette: GroundPalette,
+    spot: PondSpotLayout,
+    actors: PondActors
+) {
+    val w = size.width
+    val h = size.height
+    when {
+        palette.isWater -> {
+            val frogOnPad = frame.ground == BcPondGround.RainWater
+            val lotusTarget = if (frogOnPad) {
+                null
+            } else {
+                RippleTarget(Offset(w * spot.prop.x, h * spot.prop.y), w * 0.085f, spot.prop.deg, 3.1f)
+            }
+            val targets = listOfNotNull(
+                RippleTarget(actors.duckCenter, w * 0.145f, actors.duck.motion.deg, 0f),
+                RippleTarget(actors.frogCenter, w * if (frogOnPad) 0.13f else 0.095f, actors.frog.motion.deg, 1.7f),
+                lotusTarget
+            )
+            drawFloatingWaterRipples(frame.seconds, frame.ground, targets, actors.duck.splashProgress)
+        }
+
+        frame.ground == BcPondGround.SnowDusk -> {
+            drawSnowFootprints(actors.duckCenter, actors.duck.motion.deg, actors.frogCenter, actors.frog.motion.deg)
+        }
+
+        else -> drawMeadowDetails(frame.seconds, wind = frame.ground == BcPondGround.WindGrass)
+    }
+}
+
+private fun DrawScope.drawPondVeils(rightVeil: Boolean) {
+    val topH = 200.dp.toPx().coerceAtMost(size.height)
+    drawRect(
+        brush = Brush.verticalGradient(
+            0f to BcColors.nightTop.copy(alpha = 0.62f),
+            0.68f to BcColors.nightTop.copy(alpha = 0.26f),
+            1f to BcColors.nightTop.copy(alpha = 0f),
+            endY = topH
+        ),
+        size = size.copy(height = topH)
+    )
+    if (!rightVeil) return
+    val rightW = 150.dp.toPx().coerceAtMost(size.width)
+    val startX = size.width - rightW
+    drawRect(
+        brush = Brush.horizontalGradient(
+            0f to BcColors.nightTop.copy(alpha = 0f),
+            0.40f to BcColors.nightTop.copy(alpha = 0.14f),
+            0.75f to BcColors.nightTop.copy(alpha = 0.30f),
+            1f to BcColors.nightTop.copy(alpha = 0.42f),
+            startX = startX,
+            endX = size.width
+        ),
+        topLeft = Offset(startX, 0f),
+        size = size.copy(width = rightW)
+    )
 }
 
 private fun DrawScope.drawMomentWash(ground: BcPondGround, moment: BcMoment) {
