@@ -66,8 +66,7 @@ class DockIconUiTest {
             world.access,
             world.cities,
             world.mediaApps,
-            world.messages,
-            world.rotation
+            world.messages
         )
         compose.setContent { BcTheme { SettingsRoute(settings, onBack = {}) } }
         compose.onNodeWithText("Dock").performScrollTo().performClick()

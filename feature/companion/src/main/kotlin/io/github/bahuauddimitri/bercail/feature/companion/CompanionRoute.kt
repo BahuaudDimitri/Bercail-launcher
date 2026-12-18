@@ -1,6 +1,5 @@
 package io.github.bahuauddimitri.bercail.feature.companion
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,14 +12,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFace
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFaceMood
@@ -31,12 +36,17 @@ import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcColors
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMoment
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMomentScope
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSpacing
+import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionLink
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionScreen
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionState
+import io.github.bahuauddimitri.bercail.core.domain.companion.DeskSide
 import io.github.bahuauddimitri.bercail.core.domain.companion.screen
 import io.github.bahuauddimitri.bercail.core.domain.time.DayPart
 import java.time.LocalDateTime
+import kotlin.math.max
+import kotlin.math.min
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,28 +54,36 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 
 /**
- * The companion's screen saver. The phone lies on its side when the screen is in landscape: it follows the phone
- * only with auto-rotate on, and costs no sensor. The PC is listened to only then, and only while the screen saver
- * is started: leaving the composition, or the screen saver stopping, closes the listening. With the companion
- * turned off in the settings ([enabled]), nothing listens and [onDisabled] asks the screen saver to close. Each of
- * the [minutes] shifts it a little, against burn-in, and gives it the accent of the moment.
+ * The companion's screen saver. It stays upright whatever Android's automatic rotation, so that Android never turns
+ * the screen when it starts or ends (two seconds of frozen screen on the Pixel): the accelerometer ([side]) tells on
+ * which edge the phone lies, and the face is drawn turned a quarter towards it. The PC is listened to only while it
+ * lies on a side, and only while the screen saver is started: leaving the composition, or the screen saver
+ * stopping, closes the listening. The face fades in when it comes and fades out when the phone is stood up, at 20
+ * frames per second. With the companion turned off in the settings ([enabled]), nothing listens and [onDisabled]
+ * asks the screen saver to close. Each of the [minutes] shifts it a little, against burn-in, and gives it the accent
+ * of the moment.
  */
 @Composable
 fun CompanionRoute(
     link: CompanionLink,
     enabled: Flow<Boolean>,
+    side: Flow<DeskSide>,
     modifier: Modifier = Modifier,
     showListening: Boolean = false,
     minutes: Flow<LocalDateTime> = emptyFlow(),
     onDisabled: () -> Unit = {}
 ) {
-    val sideways = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val lying = remember { MutableStateFlow(sideways) }
-    LaunchedEffect(sideways) { lying.value = sideways }
+    val facing by remember(side) { side }.collectAsStateWithLifecycle(DeskSide.Upright)
+    val lying = remember { MutableStateFlow(false) }
+    LaunchedEffect(facing) { lying.value = facing.lying }
+    // Stood up, the face fades out still turned the way it lay.
+    var turn by remember { mutableStateOf(DeskSide.LeftEdge) }
+    if (facing.lying && facing != turn) turn = facing
     val close by rememberUpdatedState(onDisabled)
     LaunchedEffect(enabled) { enabled.distinctUntilChanged().filter { !it }.collect { close() } }
-    val shown by remember(link, enabled) { link.screen(lying, enabled) }
+    val wanted by remember(link, enabled) { link.screen(lying, enabled) }
         .collectAsStateWithLifecycle(CompanionScreen.Dark)
+    val (shown, opacity) = fading(wanted, instant = BcTheme.motion.reduced)
     val now by remember(minutes) { minutes }.collectAsStateWithLifecycle(null)
     val time = now
     val dayPart = time?.let { DayPart.at(it.toLocalTime()) } ?: DayPart.Afternoon
@@ -73,11 +91,89 @@ fun CompanionRoute(
     BcMomentScope(dayPart.moment) {
         CompanionView(
             shown,
-            modifier.offset(BURN_IN_STEP * stepX, BURN_IN_STEP * stepY),
+            modifier.lyingOn(turn)
+                .graphicsLayer { alpha = opacity() }
+                .offset(BURN_IN_STEP * stepX, BURN_IN_STEP * stepY),
             showListening
         )
     }
 }
+
+/** Nothing is drawn on these: black, with at most the debug dot. */
+private val CompanionScreen.blank: Boolean
+    get() = this == CompanionScreen.Dark || this == CompanionScreen.Listening
+
+/**
+ * The screen to draw for the [wanted] one, and its opacity. Something coming out of black fades in; going back to
+ * black, the last face fades out first. From one face to another, nothing fades. [instant] when Android removes
+ * animations.
+ */
+@Composable
+private fun fading(wanted: CompanionScreen, instant: Boolean): Pair<CompanionScreen, () -> Float> {
+    var shown by remember { mutableStateOf(wanted) }
+    val opacity = remember { mutableFloatStateOf(if (wanted.blank) 0f else 1f) }
+    LaunchedEffect(wanted, instant) {
+        if (wanted.blank) {
+            if (!shown.blank) opacity.fadeTo(0f, instant)
+            shown = wanted
+        } else {
+            shown = wanted
+            opacity.fadeTo(1f, instant)
+        }
+    }
+    return shown to { opacity.floatValue }
+}
+
+/** Steps to [target] at 20 frames per second, in [FADE_FRAMES] frames from one end to the other. */
+private suspend fun MutableFloatState.fadeTo(target: Float, instant: Boolean) {
+    if (instant) {
+        floatValue = target
+        return
+    }
+    val step = 1f / FADE_FRAMES
+    while (floatValue != target) {
+        delay(FRAME_MILLIS)
+        floatValue = if (floatValue < target) min(target, floatValue + step) else max(target, floatValue - step)
+    }
+}
+
+/** 6 frames of 50 ms: 0.3 s. */
+private const val FADE_FRAMES = 6
+private const val FRAME_MILLIS = 50L
+
+/**
+ * Draws the content turned a quarter so that it reads upright for someone facing the phone lying on [side]: the
+ * content gets the screen's height as its width, and the other way round. Upright, nothing turns.
+ */
+internal fun Modifier.lyingOn(side: DeskSide): Modifier = layout { measurable, constraints ->
+    if (side == DeskSide.Upright || !constraints.hasBoundedWidth || !constraints.hasBoundedHeight) {
+        val placeable = measurable.measure(constraints)
+        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+    val turned = Constraints(
+        minWidth = constraints.minHeight,
+        maxWidth = constraints.maxHeight,
+        minHeight = constraints.minWidth,
+        maxHeight = constraints.maxWidth
+    )
+    val placeable = measurable.measure(turned)
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        placeable.placeWithLayer(
+            (constraints.maxWidth - placeable.width) / 2,
+            (constraints.maxHeight - placeable.height) / 2
+        ) { rotationZ = side.quarter }
+    }
+}
+
+/** Left edge down, the top of the phone points left: the content turns a quarter clockwise to read upright. */
+internal val DeskSide.quarter: Float
+    get() = when (this) {
+        DeskSide.LeftEdge -> QUARTER
+        DeskSide.RightEdge -> -QUARTER
+        DeskSide.Upright -> 0f
+    }
+
+private const val QUARTER = 90f
 
 /**
  * Where the screen saver stands at [minute] (of the day), in steps from the middle: one step further each minute,

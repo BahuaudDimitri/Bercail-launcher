@@ -50,7 +50,6 @@ class FakeWorld(moment: Moment = Moment.Matin, playing: Boolean = true) {
     val phone = FakePhone()
     val updates = FakeUpdates()
     val cities = FakeCitySearch(Samples.cities)
-    val rotation = FakeScreenRotation()
     val companionKit = FakeCompanionKit()
 }
 

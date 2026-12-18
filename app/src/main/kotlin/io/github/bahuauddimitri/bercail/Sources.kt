@@ -9,7 +9,6 @@ import io.github.bahuauddimitri.bercail.core.domain.apps.Phone
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionKit
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionLink
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionNap
-import io.github.bahuauddimitri.bercail.core.domain.companion.ScreenRotation
 import io.github.bahuauddimitri.bercail.core.domain.home.HomeSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAppsSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaSource
@@ -26,7 +25,6 @@ import io.github.bahuauddimitri.bercail.data.apps.DevicePhone
 import io.github.bahuauddimitri.bercail.data.companion.BluetoothCompanion
 import io.github.bahuauddimitri.bercail.data.companion.DeviceCompanionKit
 import io.github.bahuauddimitri.bercail.data.companion.DeviceDeskPosture
-import io.github.bahuauddimitri.bercail.data.companion.DeviceRotation
 import io.github.bahuauddimitri.bercail.data.companion.DeviceScreenTimeout
 import io.github.bahuauddimitri.bercail.data.media.DeviceMedia
 import io.github.bahuauddimitri.bercail.data.media.DeviceMediaApps
@@ -137,11 +135,11 @@ class Sources(
     /** The PC on the desk, listened to over Bluetooth only while the companion's screen saver shows. */
     val companion: CompanionLink = companion ?: BluetoothCompanion(context)
 
-    /** Android's automatic rotation, which the companion needs: followed only while the settings show it. */
-    val rotation: ScreenRotation = DeviceRotation(context)
+    /** The phone on the desk, read from its accelerometer only while the home screen or the screen saver follows it. */
+    val desk = DeviceDeskPosture(context)
 
     /** The quick nap: the screen timeout shortened on the home screen, charging and on its side. */
-    val nap = CompanionNap(settings, DeviceDeskPosture(context), DeviceScreenTimeout(context))
+    val nap = CompanionNap(settings, desk, DeviceScreenTimeout(context))
 
     /** Shares the packaged PC companion sources from the phone to the PC. */
     val companionKit: CompanionKit = DeviceCompanionKit(context)
@@ -176,7 +174,6 @@ class Sources(
         OpenMeteoCities(),
         mediaApps,
         messages,
-        rotation,
         companionKit
     )
 

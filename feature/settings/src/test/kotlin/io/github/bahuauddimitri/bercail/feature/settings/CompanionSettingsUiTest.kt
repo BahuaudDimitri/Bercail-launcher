@@ -23,7 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** The companion of the desk in the settings: off at first, then what it still needs, Bluetooth or the rotation. */
+/** The companion of the desk in the settings: off at first, then what it still needs, Bluetooth or the quick nap. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = PIXEL_9)
 class CompanionSettingsUiTest {
@@ -45,7 +45,6 @@ class CompanionSettingsUiTest {
             world.cities,
             world.mediaApps,
             world.messages,
-            world.rotation,
             world.companionKit
         )
         compose.setContent {
@@ -85,18 +84,6 @@ class CompanionSettingsUiTest {
         compose.onNodeWithText("Autoriser").performScrollTo().performClick()
 
         assertThat(asked).containsExactly(Access.Bluetooth)
-    }
-
-    @Test
-    fun `compagnon activé, rotation automatique coupée, sa ligne demande de l'activer`() {
-        world.settings.change { it.copy(companionEnabled = true) }
-        world.rotation.automatic.value = false
-        show()
-
-        compose.onNodeWithText(
-            "Active la rotation automatique d'Android : " +
-                "sans elle, Bercail ne sait pas que le téléphone est sur le côté"
-        ).performScrollTo().assertIsDisplayed()
     }
 
     @Test
