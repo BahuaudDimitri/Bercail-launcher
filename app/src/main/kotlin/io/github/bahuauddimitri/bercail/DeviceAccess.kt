@@ -11,14 +11,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
 import io.github.bahuauddimitri.bercail.core.domain.access.AccessSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.Phone
+import io.github.bahuauddimitri.bercail.data.companion.NapAccess
 import io.github.bahuauddimitri.bercail.data.media.MediaAccess
 import io.github.bahuauddimitri.bercail.data.messages.BeeperAccess
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The Android permissions behind each thing Bercail asks to read. The "notification access" has none: Android
- * gives it on a page of its own settings. Beeper gives two, to read the conversations and to answer in them.
+ * The Android permissions behind each thing Bercail asks to read. The "notification access" and "modify system
+ * settings" have none: Android gives them on a page of its own settings. Beeper gives two, to read the
+ * conversations and to answer in them.
  */
 internal val Access.permissions: List<String>
     get() = when (this) {
@@ -26,6 +28,8 @@ internal val Access.permissions: List<String>
         Access.Location -> listOf(Manifest.permission.ACCESS_COARSE_LOCATION)
         Access.Notifications -> emptyList()
         Access.Messages -> BeeperAccess.permissions
+        Access.Bluetooth -> listOf(Manifest.permission.BLUETOOTH_CONNECT)
+        Access.SystemSettings -> emptyList()
     }
 
 /**
@@ -43,9 +47,10 @@ class DeviceAccess(private val context: Context) : AccessSource {
 
     private fun read(): Set<Access> = Access.entries.filter(::has).toSet()
 
-    private fun has(access: Access): Boolean {
-        val permissions = access.permissions.ifEmpty { return MediaAccess.granted(context) }
-        return permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    private fun has(access: Access): Boolean = when (access) {
+        Access.Notifications -> MediaAccess.granted(context)
+        Access.SystemSettings -> NapAccess.granted(context)
+        else -> access.permissions.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
     }
 }
 
@@ -71,17 +76,29 @@ internal class AccessQuestions(
         }
 
     fun ask(what: Access) {
-        val permissions = what.permissions.ifEmpty { return openNotificationAccess() }
-        askedAt = SystemClock.elapsedRealtime()
-        question.launch(permissions.toTypedArray())
+        when (what) {
+            Access.Notifications -> openNotificationAccess()
+
+            Access.SystemSettings -> openSystemSettingsAccess()
+
+            else -> {
+                askedAt = SystemClock.elapsedRealtime()
+                question.launch(what.permissions.toTypedArray())
+            }
+        }
     }
 
     /**
      * Opens the page of Android where an access already given is taken back, without a question: the page of the
-     * "notification access" for what plays, the page of Bercail in the phone settings for the others.
+     * "notification access" for what plays, the one of "modify system settings" for the quick nap, the page of
+     * Bercail in the phone settings for the others.
      */
     fun openPage(what: Access) {
-        if (what.permissions.isEmpty()) openNotificationAccess() else phone().openAppSettings()
+        when (what) {
+            Access.Notifications -> openNotificationAccess()
+            Access.SystemSettings -> openSystemSettingsAccess()
+            else -> phone().openAppSettings()
+        }
     }
 
     /**
@@ -93,6 +110,15 @@ internal class AccessQuestions(
             activity.startActivity(MediaAccess.question(activity))
         } catch (_: ActivityNotFoundException) {
             // This phone has no such page: the page of Bercail is the closest place.
+            phone().openAppSettings()
+        }
+    }
+
+    /** "Modify system settings" is given on a page of Android's settings too, the one about Bercail. */
+    private fun openSystemSettingsAccess() {
+        try {
+            activity.startActivity(NapAccess.question(activity))
+        } catch (_: ActivityNotFoundException) {
             phone().openAppSettings()
         }
     }

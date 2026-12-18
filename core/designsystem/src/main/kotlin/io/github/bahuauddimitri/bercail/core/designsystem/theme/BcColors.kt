@@ -14,6 +14,9 @@ object BcColors {
     val nightTop = Color(0xFF101119)
     val nightBottom = Color(0xFF1B1C2A)
 
+    /** Behind the companion's screen saver: pure black, so the OLED screen turns its pixels off. */
+    val screenSaver = Color.Black
+
     val text = Color(0xFFECEBF4)
     val textMuted = Color(0xFFB2B0C4)
 
@@ -95,7 +98,7 @@ object BcColors {
     /** A home control that is switched off. */
     val off = Color(0xFF5C5B70)
 
-    internal val backgrounds = listOf(base, nightTop, nightBottom)
+    internal val backgrounds = listOf(base, nightTop, nightBottom, screenSaver)
 }
 
 /** WCAG contrast ratio between two colors, from 1 (none) to 21 (black on white). */

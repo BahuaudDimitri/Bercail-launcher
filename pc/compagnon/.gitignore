@@ -1,0 +1,5 @@
+# The phone's Bluetooth address, the list of sessions it keeps, the last Bluetooth restart and the built program stay on the PC.
+compagnon.local.txt
+*.exe
+compagnon.sessions.txt
+compagnon.reveil.txt

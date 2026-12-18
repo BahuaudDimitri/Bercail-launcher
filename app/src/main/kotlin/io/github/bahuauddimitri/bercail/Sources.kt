@@ -6,6 +6,9 @@ import android.util.Log
 import io.github.bahuauddimitri.bercail.core.domain.agenda.AgendaSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.AppsSource
 import io.github.bahuauddimitri.bercail.core.domain.apps.Phone
+import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionLink
+import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionNap
+import io.github.bahuauddimitri.bercail.core.domain.companion.ScreenRotation
 import io.github.bahuauddimitri.bercail.core.domain.home.HomeSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAppsSource
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaSource
@@ -19,6 +22,10 @@ import io.github.bahuauddimitri.bercail.core.domain.weather.WeatherWatch
 import io.github.bahuauddimitri.bercail.data.agenda.DeviceAgenda
 import io.github.bahuauddimitri.bercail.data.apps.DeviceApps
 import io.github.bahuauddimitri.bercail.data.apps.DevicePhone
+import io.github.bahuauddimitri.bercail.data.companion.BluetoothCompanion
+import io.github.bahuauddimitri.bercail.data.companion.DeviceDeskPosture
+import io.github.bahuauddimitri.bercail.data.companion.DeviceRotation
+import io.github.bahuauddimitri.bercail.data.companion.DeviceScreenTimeout
 import io.github.bahuauddimitri.bercail.data.media.DeviceMedia
 import io.github.bahuauddimitri.bercail.data.media.DeviceMediaApps
 import io.github.bahuauddimitri.bercail.data.media.NotificationSignals
@@ -64,8 +71,8 @@ internal class Waiting(val home: HomeSource)
 /**
  * Every source of Bercail, plugged once. Real today: the clock and its alarm, the installed apps, the links to the
  * phone, the stored settings, the update of Bercail itself, what the user lets it read, the calendar, the weather,
- * what plays in the media apps and the conversations Beeper keeps. The house waits for its wave (9). The tests plug
- * their own parts.
+ * what plays in the media apps, the conversations Beeper keeps and the PC of the companion. The house waits for
+ * its wave (9). The tests plug their own parts.
  */
 class Sources(
     context: Context,
@@ -75,7 +82,8 @@ class Sources(
     alarm: AlarmSource? = null,
     weather: WeatherSource? = null,
     media: MediaSource? = null,
-    messages: MessagesSource? = null
+    messages: MessagesSource? = null,
+    companion: CompanionLink? = null
 ) {
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val waiting = waiting()
@@ -124,6 +132,15 @@ class Sources(
         notifications = NotificationSignals.from(context, BeeperAccess.PACKAGE)
     )
 
+    /** The PC on the desk, listened to over Bluetooth only while the companion's screen saver shows. */
+    val companion: CompanionLink = companion ?: BluetoothCompanion(context)
+
+    /** Android's automatic rotation, which the companion needs: followed only while the settings show it. */
+    val rotation: ScreenRotation = DeviceRotation(context)
+
+    /** The quick nap: the screen timeout shortened on the home screen, charging and on its side. */
+    val nap = CompanionNap(settings, DeviceDeskPosture(context), DeviceScreenTimeout(context))
+
     private val updateParts = update ?: UpdateParts.onPhone(context, background)
 
     /** Bercail updating itself as the home screen comes and goes. */
@@ -146,7 +163,7 @@ class Sources(
     fun searchViewModel() = SearchViewModel(apps, phone, clock, agenda, messages, waiting.home, settings, updater)
 
     fun settingsViewModel() =
-        SettingsViewModel(settings, apps, phone, updater, access, OpenMeteoCities(), mediaApps, messages)
+        SettingsViewModel(settings, apps, phone, updater, access, OpenMeteoCities(), mediaApps, messages, rotation)
 
     /** The home screen just went away: a version that is ready may take over. */
     fun onHomeHidden() {

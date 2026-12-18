@@ -1,0 +1,51 @@
+# Compagnon : le programme du PC
+
+Envoie au Pixel, en Bluetooth, ce que font les sessions ouvertes : à chaque envoi, toute la liste en une ligne JSON,
+la plus récente d'abord, six au plus, selon le contrat
+`{ "sessions": [{ "id": "8 caractères hexadécimaux", "name": "nom du dossier", "state": "work|wait|done|fail" }, …] }`.
+C'est le PC qui tient la liste, dans `compagnon.sessions.txt` à côté du `.exe` (chaque appel est un nouveau
+processus) ; une session « off » en sort. Le téléphone l'affiche telle quelle : celle qui attend devant, un témoin
+par session à partir de deux. Il écoute seulement pendant l'écran de veille du compagnon, sur le côté, et ne
+répond jamais.
+
+## Construire (Windows, sans rien installer)
+
+Double-cliquer `construire.bat` : il compile `envoyer.exe` avec le `csc.exe` de .NET Framework 4, déjà présent
+sur Windows, puis joue les tests du contrat (« Tous les tests passent. »).
+
+Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth du Pixel sur une ligne
+(`AA:BB:CC:DD:EE:FF`, dans Réglages > À propos du téléphone). Ce fichier reste sur le PC (ignoré par git).
+
+## Utiliser
+
+| Commande | Effet |
+|---|---|
+| `envoyer.exe work` (ou `wait`, `done`, `fail`, `off`) | Change l'état de la session du dossier courant (`off` la retire), puis envoie toute la liste et ferme la connexion. Sans réponse, nouvel essai après 5, 10, 30 et 60 s, puis abandon |
+| `envoyer.exe wait api` | La même chose pour la session nommée `api` : plusieurs noms, plusieurs sessions |
+| `envoyer.exe wait api <session_id>` | Pour les hooks, plus tard : l'id vient de la vraie session (son SHA-256), le nom reste celui du dossier |
+| `envoyer.exe vider` | Oublie toutes les sessions : le téléphone passe au noir |
+| `envoyer.exe` | Connexion gardée ouverte : `1`, `2`, `3` choisissent une session, puis `w` travaille, `a` t'attend, `f` a fini, `e` a échoué, `o` fermée, `q` quitter |
+| `envoyer.exe demo` (ou `demo 5`) | Une session et ses quatre visages, puis deux et trois sessions (témoins, celle qui attend devant, leur nombre), 8 s par étape, 3 tours, puis noir. Comme `envoyer.exe` seul, réessaie la première connexion après 5, 10, 30 et 60 s |
+| `envoyer.exe essai 20` | 20 envois alternés work / wait, un toutes les 3 s, connexion ouverte, avec le temps de chacun |
+| `envoyer.exe reveil` | Coupe et rallume le Bluetooth du PC (2 s coupé), sans droits d'administrateur |
+| `envoyer.exe --test` | Les tests du contrat |
+
+Avec la connexion gardée ouverte (`envoyer.exe` seul ou `demo`), verrouiller la session Windows (Win + L) met le
+téléphone au noir ; la déverrouiller renvoie la liste. Côté téléphone, « travaille » en tête sans nouvelles pendant
+10 minutes rend le visage somnolent.
+
+Le nom envoyé est celui du dossier courant ou celui donné (coupé à 12 caractères), l'id le début du SHA-256 de la
+session ou du nom : jamais de prompt, de code ni de chemin complet. Les vraies sessions Claude Code viendront par les hooks, plus tard.
+
+## Pourquoi du C#
+
+Le Bluetooth de Python sous Windows demande le numéro de canal RFCOMM, qu'Android tire au hasard. Winsock le
+trouve lui-même à partir de l'UUID du service quand on lui donne le canal 0 : c'est ce que fait `envoyer.cs`.
+L'UUID est le même que `COMPANION_SERVICE` dans `:data:companion`.
+
+## En cas de souci
+
+| Symptôme | Remède |
+|---|---|
+| `TimedOut` au bout de ~5 s, même téléphone en veille avec le point gris (debug) | Le programme le fait seul : au deuxième `TimedOut` de suite, il coupe et rallume le Bluetooth du PC (un casque Bluetooth coupe 2 à 3 s), une seule fois tant qu'aucune connexion ne réussit, au plus une fois par 30 min (gardé dans `compagnon.reveil.txt`). À la main : `envoyer.exe reveil` ou les paramètres rapides. Vu le 18 déc. : l'adaptateur Intel restait bloqué pour le Bluetooth classique, la souris et le clavier (basse consommation) marchaient encore |
+| Pas de point gris sur l'écran de veille (debug) | Le téléphone n'écoute pas : compagnon activé dans les réglages Bercail, en charge, sur le côté, rotation auto |

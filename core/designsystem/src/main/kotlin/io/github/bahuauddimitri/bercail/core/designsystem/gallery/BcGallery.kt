@@ -52,6 +52,8 @@ import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDayMark
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDock
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDockApp
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDockMenu
+import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFace
+import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFaceMood
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFigures
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcGridIcon
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcIcon
@@ -157,6 +159,7 @@ fun BcGallery(modifier: Modifier = Modifier) {
                 DrawerAndSheet(onOpenSheet = { sheetOpen = true }, onOpenPanel = { panelOpen = true })
             }
             Section("Brume") { Brume() }
+            Section("Compagnon") { Face() }
         }
         BcSheet(visible = sheetOpen, onDismiss = { sheetOpen = false }) {
             BcSheetHeader("Léa", subtitle = "WhatsApp via Beeper", action = "Beeper")
@@ -558,6 +561,24 @@ private val REMOTE_GAP = 30.dp
 private val CHEVRON = 28.dp
 private val REMOTE = 48.dp
 private val REMOTE_MAIN = 76.dp
+
+/** The companion's face in each mood, on the pure black of its screen saver. */
+@Composable
+private fun Face() {
+    BcFaceMood.entries.forEach { mood ->
+        BcText(mood.name, style = BcTextStyle.Caption, color = BcTextColor.Muted)
+        BcFace(mood, Modifier.fillMaxWidth().height(FACE_HEIGHT).background(BcColors.screenSaver))
+    }
+    BcText("Trois sessions, deux attendent", style = BcTextStyle.Caption, color = BcTextColor.Muted)
+    BcFace(
+        BcFaceMood.Waiting,
+        Modifier.fillMaxWidth().height(FACE_HEIGHT).background(BcColors.screenSaver),
+        waiting = 2,
+        sessions = listOf(BcFaceMood.Waiting, BcFaceMood.Busy, BcFaceMood.Waiting)
+    )
+}
+
+private val FACE_HEIGHT = 140.dp
 
 /** The settings panel with sample rows: a choice, a link, a button on the right, a section title. */
 @Composable

@@ -157,6 +157,13 @@ class StoredSettingsTest {
     }
 
     @Test
+    fun `le compagnon activé le reste après un redémarrage`() {
+        withSettings { it.update { current -> current.copy(companionEnabled = true) } }
+
+        assertThat(withSettings { it.settings.first() }.companionEnabled).isTrue()
+    }
+
+    @Test
     fun `une valeur inconnue dans le fichier laisse le réglage à sa valeur par défaut`() = runBlocking {
         val job = Job()
         val store = settingsStore(file, CoroutineScope(Dispatchers.IO + job))

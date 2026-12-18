@@ -66,7 +66,8 @@ class SettingsScreenshotTest {
                 world.access,
                 world.cities,
                 world.mediaApps,
-                world.messages
+                world.messages,
+                world.rotation
             )
         compose.setContent {
             BcTheme { Box(Modifier.fillMaxSize().background(BcColors.base)) { SettingsRoute(settings, onBack = {}) } }

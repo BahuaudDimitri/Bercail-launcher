@@ -2,6 +2,7 @@ package io.github.bahuauddimitri.bercail
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.provider.Settings
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -16,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import assertk.assertThat
 import assertk.assertions.contains
+import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import io.github.bahuauddimitri.bercail.feature.home.HOME_TAG
@@ -66,6 +68,18 @@ class LauncherUiTest {
         val activities = packageManager.queryIntentActivities(home, 0).map { it.activityInfo.name }
 
         assertThat(activities).contains(MainActivity::class.java.name)
+    }
+
+    @Test
+    fun `l'accueil reste en portrait, même quand la rotation automatique d'Android est activée`() {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val packageManager = ApplicationProvider.getApplicationContext<Context>().packageManager
+
+        val bercail = packageManager.queryIntentActivities(home, 0)
+            .map { it.activityInfo }
+            .single { it.name == MainActivity::class.java.name }
+
+        assertThat(bercail.screenOrientation).isEqualTo(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
     }
 
     @Test

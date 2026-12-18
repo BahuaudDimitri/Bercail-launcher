@@ -1,8 +1,10 @@
 package io.github.bahuauddimitri.bercail
 
 import android.Manifest
+import android.app.AppOpsManager
 import android.app.Application
 import android.app.NotificationManager
+import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultRegistry
@@ -11,6 +13,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.containsExactly
 import assertk.assertions.isEmpty
 import assertk.assertions.isEqualTo
@@ -30,7 +33,7 @@ import org.robolectric.shadows.ShadowSystemClock
  */
 @RunWith(AndroidJUnit4::class)
 class AccessQuestionsUiTest {
-    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val app = ApplicationProvider.getApplicationContext<Application>().also(::refuseSystemSettings)
     private val android = AndroidAsked()
     private val access = DeviceAccess(app)
     private val phone = FakePhone()
@@ -114,6 +117,26 @@ class AccessQuestionsUiTest {
     }
 
     @Test
+    fun `pour la veille rapide, Bercail ouvre la page « Modifier les paramètres système » à son nom`() {
+        questions.ask(Access.SystemSettings)
+
+        val opened = shadowOf(app).nextStartedActivity
+        assertThat(opened.action).isEqualTo(Settings.ACTION_MANAGE_WRITE_SETTINGS)
+        assertThat(opened.data?.schemeSpecificPart).isEqualTo(app.packageName)
+        assertThat(android.asked).isEmpty()
+    }
+
+    @Test
+    fun `le droit de modifier les paramètres système, donné dans Android, est vu au retour sur l'accueil`() {
+        shadowOf(app.getSystemService(AppOpsManager::class.java))
+            .setMode(AppOpsManager.OPSTR_WRITE_SETTINGS, Process.myUid(), app.packageName, AppOpsManager.MODE_ALLOWED)
+
+        access.refresh()
+
+        assertThat(access.granted.value).contains(Access.SystemSettings)
+    }
+
+    @Test
     fun `l'accès donné dans les réglages d'Android est vu au retour sur l'accueil`() {
         shadowOf(app.getSystemService(NotificationManager::class.java))
             .setNotificationListenerAccessGranted(MediaAccess.listener(app), true)
@@ -185,4 +208,10 @@ class AccessQuestionsUiTest {
             dispatchResult(question, asked.associateWith { agreed })
         }
     }
+}
+
+/** Robolectric lets every app modify system settings; a real phone does not, until the user says so. */
+internal fun refuseSystemSettings(app: Application) {
+    shadowOf(app.getSystemService(AppOpsManager::class.java))
+        .setMode(AppOpsManager.OPSTR_WRITE_SETTINGS, Process.myUid(), app.packageName, AppOpsManager.MODE_ERRORED)
 }

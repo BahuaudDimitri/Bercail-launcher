@@ -7,6 +7,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -70,7 +71,8 @@ class SettingsUiTest {
                 world.access,
                 world.cities,
                 world.mediaApps,
-                world.messages
+                world.messages,
+                world.rotation
             )
         compose.setContent {
             CompositionLocalProvider(LocalHapticFeedback provides haptics) {
@@ -145,11 +147,12 @@ class SettingsUiTest {
     }
 
     @Test
-    fun `une fois tout autorisé, aucune ligne n'offre plus « Autoriser » ni d'interrupteur`() {
+    fun `une fois tout autorisé, aucune ligne n'offre plus « Autoriser », et seul le compagnon a un interrupteur`() {
         show()
 
         compose.onAllNodesWithText("Autoriser").assertCountEquals(0)
-        compose.onAllNodes(isToggleable()).assertCountEquals(0)
+        compose.onAllNodes(isToggleable()).assertCountEquals(1)
+        compose.onNode(isToggleable()).assertContentDescriptionEquals("Compagnon de bureau")
     }
 
     @Test
@@ -718,7 +721,8 @@ class SettingsUiTest {
             world.access,
             world.cities,
             world.mediaApps,
-            world.messages
+            world.messages,
+            world.rotation
         )
 
         assertThat(world.apps.apps.subscriptionCount.value).isEqualTo(0)
@@ -794,7 +798,8 @@ class SettingsUiTest {
             world.access,
             world.cities,
             world.mediaApps,
-            world.messages
+            world.messages,
+            world.rotation
         )
 
         assertThat(world.updates.status.subscriptionCount.value).isEqualTo(0)

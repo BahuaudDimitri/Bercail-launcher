@@ -15,6 +15,9 @@ import io.github.bahuauddimitri.bercail.core.domain.apps.IconPack
 import io.github.bahuauddimitri.bercail.core.domain.apps.Phone
 import io.github.bahuauddimitri.bercail.core.domain.apps.dockOf
 import io.github.bahuauddimitri.bercail.core.domain.apps.iconPackShown
+import io.github.bahuauddimitri.bercail.core.domain.companion.ScreenRotation
+import io.github.bahuauddimitri.bercail.core.domain.companion.companionSourceLine
+import io.github.bahuauddimitri.bercail.core.domain.companion.napSourceLine
 import io.github.bahuauddimitri.bercail.core.domain.media.MediaAppsSource
 import io.github.bahuauddimitri.bercail.core.domain.media.mainMediaApp
 import io.github.bahuauddimitri.bercail.core.domain.messages.Conversation
@@ -60,8 +63,23 @@ data class SettingsUiState(
     val people: List<Conversation> = emptyList(),
 
     /** The icon packs installed, from A to Z. */
-    val iconPacks: List<IconPack> = emptyList()
+    val iconPacks: List<IconPack> = emptyList(),
+
+    /** Whether Bercail may use Bluetooth, which the companion needs to hear the PC. */
+    val bluetoothAllowed: Boolean = false,
+
+    /** Whether Android turns the screen with the phone, which the companion needs to know it lies on its side. */
+    val autoRotate: Boolean = true,
+
+    /** Whether Bercail may change the screen timeout, for the quick nap. */
+    val napAllowed: Boolean = false
 ) {
+    /** The quick nap, as its row says once the companion is turned on. */
+    val nap: SourceLine get() = napSourceLine(napAllowed)
+
+    /** What the companion still needs, as its row says once it is turned on. */
+    val companion: SourceLine get() = companionSourceLine(bluetoothAllowed, autoRotate)
+
     /** The icon pack the dock draws with: the chosen one while it is installed, otherwise none, « Aucun ». */
     val iconPack: IconPack? get() = iconPackShown(settings.iconPack, iconPacks)
 
@@ -96,6 +114,7 @@ data class SettingsUiState(
 interface SettingsActions {
     fun onIdleBackground(background: IdleBackground)
     fun onDrawerExpandedAtStart(expanded: Boolean)
+    fun onCompanionEnabled(enabled: Boolean)
     fun onToggleDockApp(appId: String)
 
     /** Puts the app at place [from] of the dock at place [to], the others shifting (places from 0). */
@@ -113,6 +132,7 @@ interface SettingsActions {
 }
 
 /** Bercail's settings. Sources are only listened to while the screen is shown. */
+@Suppress("TooManyFunctions") // One per action of the screen: they only pass the choice on.
 class SettingsViewModel(
     private val settings: SettingsSource,
     apps: AppsSource,
@@ -121,7 +141,8 @@ class SettingsViewModel(
     access: AccessSource,
     cities: CitySearch,
     mediaApps: MediaAppsSource,
-    messages: MessagesSource
+    messages: MessagesSource,
+    rotation: ScreenRotation
 ) : ViewModel(),
     SettingsActions {
     /** The choice of the place of the weather, with its search for a city. */
@@ -151,13 +172,18 @@ class SettingsViewModel(
                 agenda = agendaSourceLine(allowed = Access.Calendar in granted),
                 weather = weatherSourceLine(Access.Location in granted, current.weatherCity?.name),
                 locationAllowed = Access.Location in granted,
-                media = mediaSourceLine(allowed = Access.Notifications in granted)
+                media = mediaSourceLine(allowed = Access.Notifications in granted),
+                bluetoothAllowed = Access.Bluetooth in granted,
+                napAllowed = Access.SystemSettings in granted
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SettingsUiState())
+        }.combine(rotation.automatic) { shown, automatic -> shown.copy(autoRotate = automatic) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SettingsUiState())
 
     override fun onIdleBackground(background: IdleBackground) = change { it.copy(idleBackground = background) }
 
     override fun onDrawerExpandedAtStart(expanded: Boolean) = change { it.copy(drawerExpandedAtStart = expanded) }
+
+    override fun onCompanionEnabled(enabled: Boolean) = change { it.copy(companionEnabled = enabled) }
 
     override fun onToggleDockApp(appId: String) {
         val installed = state.value.apps.map { it.id }

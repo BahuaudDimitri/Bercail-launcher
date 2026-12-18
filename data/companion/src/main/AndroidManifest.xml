@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The companion listens to the paired PC over Bluetooth, only while its screen saver shows. Android calls this
+         right "Nearby devices" and asks the user for it. Bercail never scans and never connects to anything. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- The quick nap: on the home screen, charging and on its side, the screen timeout goes down to 15 s so that
+         Android starts the screen saver, then the user's own delay comes back. Android gives this right on a page
+         of its own settings, « Modify system settings », never with a question. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+</manifest>
