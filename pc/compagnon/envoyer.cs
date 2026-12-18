@@ -357,12 +357,34 @@ static class Program
         return 0;
     }
 
+    /// <summary>Première connexion, avec les mêmes nouveaux essais qu'un envoi seul.</summary>
     static Socket ConnectTimed()
     {
-        Stopwatch clock = Stopwatch.StartNew();
-        Socket socket = Bluetooth.Connect(Address());
-        Console.WriteLine("Première connexion : " + clock.ElapsedMilliseconds + " ms.");
-        return socket;
+        ulong address = Address();
+        SocketException last = null;
+        foreach (int delay in Retry.DelaysSeconds)
+        {
+            if (delay > 0)
+            {
+                Console.WriteLine("Nouvel essai dans " + delay + " s…");
+                Thread.Sleep(delay * 1000);
+            }
+            Stopwatch clock = Stopwatch.StartNew();
+            try
+            {
+                Socket socket = Bluetooth.Connect(address);
+                Console.WriteLine("Première connexion : " + clock.ElapsedMilliseconds + " ms.");
+                return socket;
+            }
+            catch (SocketException e)
+            {
+                last = e;
+                Console.WriteLine("Le téléphone ne répond pas (" + e.SocketErrorCode + ", " + clock.ElapsedMilliseconds +
+                    " ms). Est-il en charge, sur le côté, l'écran de veille lancé ?");
+            }
+        }
+        Console.WriteLine("Abandon.");
+        throw last;
     }
 
     public static void Send(Socket socket, string state)

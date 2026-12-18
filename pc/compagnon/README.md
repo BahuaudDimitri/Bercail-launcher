@@ -18,7 +18,7 @@ Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth 
 |---|---|
 | `envoyer.exe work` (ou `wait`, `done`, `fail`, `off`) | Un envoi, puis la connexion se ferme. Sans réponse, nouvel essai après 5, 10, 30 et 60 s, puis abandon |
 | `envoyer.exe` | Connexion gardée ouverte : `w` travaille, `a` t'attend, `f` a fini, `e` a échoué, `o` éteint, `q` quitter |
-| `envoyer.exe demo` (ou `demo 5`) | Fait défiler les quatre visages (travaille, t'attend, a fini, a échoué), 8 s chacun, 3 tours, puis éteint |
+| `envoyer.exe demo` (ou `demo 5`) | Fait défiler les quatre visages (travaille, t'attend, a fini, a échoué), 8 s chacun, 3 tours, puis éteint. Comme `envoyer.exe` seul, réessaie la première connexion après 5, 10, 30 et 60 s |
 | `envoyer.exe essai 20` | 20 envois alternés work / wait, un toutes les 3 s, connexion ouverte, avec le temps de chacun |
 | `envoyer.exe --test` | Les tests du contrat |
 
