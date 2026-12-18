@@ -34,3 +34,10 @@ de prompt, de code ni de chemin complet. Les vraies sessions Claude Code viendro
 Le Bluetooth de Python sous Windows demande le numéro de canal RFCOMM, qu'Android tire au hasard. Winsock le
 trouve lui-même à partir de l'UUID du service quand on lui donne le canal 0 : c'est ce que fait `envoyer.cs`.
 L'UUID est le même que `COMPANION_SERVICE` dans `:data:companion`.
+
+## En cas de souci
+
+| Symptôme | Remède |
+|---|---|
+| `TimedOut` au bout de ~5 s, même téléphone en veille avec le point gris (debug) | Couper puis rallumer le Bluetooth du PC (paramètres rapides). Vu le 18 déc. : l'adaptateur Intel restait bloqué pour le Bluetooth classique, la souris et le clavier (basse consommation) marchaient encore |
+| Pas de point gris sur l'écran de veille (debug) | Le téléphone n'écoute pas : compagnon activé dans les réglages Bercail, en charge, sur le côté, rotation auto |
