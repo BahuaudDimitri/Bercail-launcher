@@ -10,8 +10,11 @@ répond jamais.
 
 ## Construire (Windows, sans rien installer)
 
-Double-cliquer `construire.bat` : il compile `envoyer.exe` avec le `csc.exe` de .NET Framework 4, déjà présent
-sur Windows, puis joue les tests du contrat (« Tous les tests passent. »).
+Double-cliquer `installer.bat` sur un nouveau PC : il compile `envoyer.exe` avec le `csc.exe` de .NET Framework 4
+(déjà présent sur Windows), joue les tests, puis lance l'assistant d'installation (sélection du Pixel appairé et
+branchement automatique d'Antigravity / Claude Code).
+
+Ou simplement `construire.bat` pour compiler et lancer les tests (« Tous les tests passent. »).
 
 Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth du Pixel sur une ligne
 (`AA:BB:CC:DD:EE:FF`, dans Réglages > À propos du téléphone). Ce fichier reste sur le PC (ignoré par git).
@@ -28,14 +31,21 @@ Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth 
 | `envoyer.exe demo` (ou `demo 5`) | Une session et ses quatre visages, puis deux et trois sessions (témoins, celle qui attend devant, leur nombre), 8 s par étape, 3 tours, puis noir. Comme `envoyer.exe` seul, réessaie la première connexion après 5, 10, 30 et 60 s |
 | `envoyer.exe essai 20` | 20 envois alternés work / wait, un toutes les 3 s, connexion ouverte, avec le temps de chacun |
 | `envoyer.exe reveil` | Coupe et rallume le Bluetooth du PC (2 s coupé), sans droits d'administrateur |
-| `envoyer.exe --test` | Les tests du contrat |
+| `envoyer.exe installer` | Copie `envoyer.exe` dans `%LOCALAPPDATA%\Bercail`, choisit le Pixel appairé et branche Antigravity / Claude Code |
+| `envoyer.exe desinstaller` | Retire les hooks Bercail d'Antigravity / Claude Code et supprime l'exécutable installé |
+| `envoyer.exe appareils` | Liste les appareils Bluetooth déjà appairés sur Windows (sans scan radio) |
+| `envoyer.exe relais [--stop]` | Garde la connexion ouverte pour les hooks via un tube nommé local (démarré automatiquement) |
+| `envoyer.exe hook` | Lit un événement de hook (Antigravity ou Claude Code) sur `stdin`, le transmet au relais et répond `{}` |
+| `envoyer.exe --test` | Les tests du contrat, du réveil Bluetooth, des hooks et de l'installation |
 
-Avec la connexion gardée ouverte (`envoyer.exe` seul ou `demo`), verrouiller la session Windows (Win + L) met le
+Avec la connexion gardée ouverte (`envoyer.exe` seul, `demo` ou `relais`), verrouiller la session Windows (Win + L) met le
 téléphone au noir ; la déverrouiller renvoie la liste. Côté téléphone, « travaille » en tête sans nouvelles pendant
 10 minutes rend le visage somnolent.
 
-Le nom envoyé est celui du dossier courant ou celui donné (coupé à 12 caractères), l'id le début du SHA-256 de la
-session ou du nom : jamais de prompt, de code ni de chemin complet. Les vraies sessions Claude Code viendront par les hooks, plus tard.
+En mode manuel (`work`, `demo`…), le nom envoyé est celui du dossier courant ou celui donné (coupé à 12 caractères),
+l'id le début du SHA-256 de la session ou du nom. En mode `hook`, `envoyer.exe` lit l'identifiant de session et le
+dossier directement depuis l'événement Antigravity (`~/.gemini/config/hooks.json`) ou Claude Code
+(`~/.claude/settings.json`), sans jamais envoyer de prompt, de code ni de chemin complet.
 
 ## Pourquoi du C#
 
