@@ -233,4 +233,63 @@ class FaceDrawingTest {
 
         assertThat(twice).isEqualTo(once)
     }
+
+    @Test
+    fun `en relief, le milieu de l'œil brille plus que ses bords`() {
+        val front = Triple(0f, 0f, 1f)
+
+        assertThat(faceShade(0f, 0f, front)).isGreaterThan(faceShade(0.95f, 0f, front))
+        assertThat(faceShade(0f, 0f, front)).isGreaterThan(faceShade(0f, -0.95f, front))
+    }
+
+    @Test
+    fun `en relief, le reflet penche du côté où la lumière vient`() {
+        val fromRight = Triple(0.6f, 0f, 0.8f)
+
+        assertThat(faceShade(0.5f, 0f, fromRight)).isGreaterThan(faceShade(-0.5f, 0f, fromRight))
+    }
+
+    @Test
+    fun `en relief, peu de nuances, pour peu de tracés par image`() {
+        val lit = face(FaceLook.Busy).play(2f).dots()
+
+        assertThat(lit.map { it.color }.toSet().size).isLessThan(6)
+        assertThat(lit.map { it.color.alpha }.toSet().size).isGreaterThan(2)
+    }
+
+    @Test
+    fun `endormi, il fait dodo quelques secondes, puis s'enroule en sphère`() {
+        val asleep = face(FaceLook.Asleep)
+
+        assertThat(asleep.play(DODO_SECONDS - 1f).orb).isEqualTo(0f)
+        assertThat(asleep.play(3f).orb).isEqualTo(1f)
+    }
+
+    @Test
+    fun `la sphère tourne, aucun point ne reste au même endroit`() {
+        val asleep = face(FaceLook.Asleep).play(DODO_SECONDS + 3f)
+        val before = asleep.dots().map { it.x to it.y }
+        val after = asleep.play(2f).dots().map { it.x to it.y }
+
+        assertThat(before.zip(after).count { (a, b) -> a == b }).isLessThan(before.size / 20)
+    }
+
+    @Test
+    fun `réveillée, la sphère éclate puis ses points deviennent les yeux`() {
+        val face = face(FaceLook.Asleep).play(DODO_SECONDS + 3f)
+        val ball = face.dots().maxOf { abs(it.x) }
+
+        face.show(FaceLook.Busy)
+        val burst = face.play(0.4f).dots().maxOf { abs(it.x) }
+        assertThat(burst).isGreaterThan(ball)
+        assertThat(face.play(2f).orb).isEqualTo(0f)
+        assertThat(face.dots().all { onGrid(it.x) && onGrid(it.y) }).isEqualTo(true)
+    }
+
+    @Test
+    fun `endormi, le visage est plus sombre qu'éveillé`() {
+        val asleep = face(FaceLook.Asleep).play(2f).dots().maxOf { it.color.alpha }
+
+        assertThat(asleep).isLessThan(0.5f)
+    }
 }

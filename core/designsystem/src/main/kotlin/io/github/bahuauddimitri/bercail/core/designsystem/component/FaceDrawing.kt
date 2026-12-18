@@ -14,6 +14,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /*
@@ -56,7 +57,10 @@ internal enum class FaceLook(val leftSign: FaceSign?, val rightSign: FaceSign?) 
     /** No news for a while: half-closed eyes that drift. */
     Sleepy(null, null),
 
-    /** Nothing to do (« Il dort » of the mock-up): shut eyes in a thin line that sways, Zs rising, dimmed. */
+    /**
+     * Nothing to do: for a few seconds « Il dort » of the mock-up (shut eyes in a thin line that sways, Zs rising),
+     * then the line curls into a sphere of dots that turns slowly until the next news. Dimmed.
+     */
     Asleep(null, null)
 }
 
@@ -198,6 +202,12 @@ internal class FaceMotion(
     private val value = REST.copyOf().also { it.setColor(colorOf(look)) }
     private val speed = FloatArray(P.SIZE)
     private val flyers = flyers(random)
+    private val orbDots = orbDots(Random(seed + 1))
+
+    /** How far the face has curled into its resting sphere, from 0 (a face) to 1 (the sphere). */
+    var orb = 0f
+        private set
+    private var dim = if (look == FaceLook.Asleep) ASLEEP_DIM else 1f
 
     var look: FaceLook = look
         private set
@@ -280,6 +290,9 @@ internal class FaceMotion(
             speed[i] += ((target[i] - value[i]) * stiffness - speed[i] * damping) * dt
             value[i] += speed[i] * dt
         }
+        val curling = look == FaceLook.Asleep && since > DODO_SECONDS
+        orb = (orb + if (curling) dt / ORB_CURL else -dt / ORB_WAKE).coerceIn(0f, 1f)
+        dim += ((if (look == FaceLook.Asleep) ASLEEP_DIM else 1f) - dim) * min(1f, dt * DIM_RATE)
         blinkAndGlance(dt)
         turnWork()
         val sign = signTime()
@@ -463,14 +476,77 @@ internal class FaceMotion(
     }
 
     /** The lit dots: the two eyes (or their signs, or their dots in flight), then the extras and the witnesses. */
-    fun dots(): List<FaceDot> = buildList {
-        val tilt = value[P.TILT] * (1f - max(morph[0], morph[1]))
-        for (eye in 0..1) {
-            val side = if (eye == 0) -1 else 1
-            if (morph[eye] <= 0f) eyeDots(side, tilt) else flight(eye, side)
+    fun dots(): List<FaceDot> {
+        val lit = buildList {
+            val tilt = value[P.TILT] * (1f - max(morph[0], morph[1]))
+            val eyes = buildList {
+                for (eye in 0..1) {
+                    val side = if (eye == 0) -1 else 1
+                    if (morph[eye] <= 0f) eyeDots(side, tilt) else flight(eye, side)
+                }
+            }
+            if (orb > 0f) sphere(eyes) else addAll(eyes)
+            extras()
+            pips()
         }
-        extras()
-        pips()
+        return if (dim >= 1f) lit else lit.map { it.copy(color = it.color.copy(alpha = it.color.alpha * dim)) }
+    }
+
+    /**
+     * The resting sphere: dots on a ball that turns slowly and breathes, bright in front and faint behind. Asleep, it
+     * gathers from the shut eyes ([eyes]); woken, it bursts into a cloud and its dots fly on to the opening eyes.
+     */
+    private fun MutableList<FaceDot>.sphere(eyes: List<FaceDot>) {
+        if (eyes.isEmpty()) return
+        val turn = clock * ORB_SPIN
+        val lean = ORB_LEAN + sin(clock * 0.4f) * 0.12f
+        val radius = ORB_RADIUS * (1f + 0.035f * sin(clock * 2f * PI.toFloat() / BREATH_SECONDS))
+        val color = color()
+        val asleep = look == FaceLook.Asleep
+        orbDots.forEachIndexed { n, d ->
+            val x1 = d.x * cos(turn) + d.z * sin(turn)
+            val z1 = -d.x * sin(turn) + d.z * cos(turn)
+            val y = d.y * cos(lean) - z1 * sin(lean)
+            val z = d.y * sin(lean) + z1 * cos(lean)
+            val near = (z + 1f) / 2f
+            val shade =
+                (
+                    min(RELIEF_STEPS - 1, ((ORB_FAINT + (1f - ORB_FAINT) * near.pow(1.6f)) * RELIEF_STEPS).toInt()) +
+                        0.5f
+                    ) / RELIEF_STEPS
+            val sx = x1 * radius
+            val sy = ORB_Y + y * radius
+            val sr = FACE_PITCH * (0.16f + 0.26f * near)
+            val eye = eyes[n * eyes.size / orbDots.size]
+            if (asleep) {
+                // Curling: from its place on the shut eyes, along an arc, to its place on the ball.
+                val e = ease(((orb - d.delay * ORB_LATE) / (1f - ORB_LATE)).coerceIn(0f, 1f))
+                val bow = sin(e * PI.toFloat()) * ORB_BOW
+                add(
+                    FaceDot(
+                        eye.x + (sx - eye.x) * e + bow * d.swerve,
+                        eye.y + (sy - eye.y) * e - bow,
+                        eye.radius + (sr - eye.radius) * e,
+                        color.copy(alpha = eye.color.alpha + (shade - eye.color.alpha) * e)
+                    )
+                )
+            } else {
+                // Waking: the ball bursts, then each dot flies to the eyes, one after the other.
+                val a = 1f - orb
+                val burst = if (a < BURST_END) sin(a / BURST_END * PI.toFloat()) else 0f
+                val bx = sx + (x1 + d.jx) * BURST_X * burst
+                val by = sy + (y + d.jy) * BURST_Y * burst
+                val e = ease(((a - FLY_FROM - d.delay * ORB_LATE) / FLY_SPAN).coerceIn(0f, 1f))
+                add(
+                    FaceDot(
+                        bx + (eye.x - bx) * e,
+                        by + (eye.y - by) * e - sin(e * PI.toFloat()) * ORB_BOW * (0.4f + d.delay),
+                        sr + (eye.radius - sr) * e,
+                        eye.color.copy(alpha = shade + (eye.color.alpha - shade) * e)
+                    )
+                )
+            }
+        }
     }
 
     private fun MutableList<FaceDot>.eyeDots(side: Int, tilt: Float) {
@@ -483,15 +559,51 @@ internal class FaceMotion(
         val gridX = ((ox * cosT - oy * sinT) / FACE_PITCH).roundToInt()
         val gridY = ((value[P.LIFT] + ox * sinT + oy * cosT) / FACE_PITCH).roundToInt()
         val color = color()
+        val light = light()
+        val round = look != FaceLook.Asleep
         for (j in gridY - reach..gridY + reach) {
             for (i in gridX - reach..gridX + reach) {
                 val dotX = i * FACE_PITCH
                 val dotY = j * FACE_PITCH
                 val b = dotY - value[P.LIFT]
-                val fill = fill(dotX * cosT + b * sinT - ox, b * cosT - dotX * sinT - oy, w, h, side)
-                if (fill > 0.04f) add(FaceDot(dotX, dotY, FACE_PITCH * (0.14f + 0.32f * fill), color))
+                val x = dotX * cosT + b * sinT - ox
+                val y = b * cosT - dotX * sinT - oy
+                val fill = fill(x, y, w, h, side)
+                if (fill >
+                    0.04f
+                ) {
+                    add(
+                        litDot(
+                            dotX,
+                            dotY,
+                            fill,
+                            if (round) faceShade(x / (w / 2), y / (h / 2), light) else null,
+                            color
+                        )
+                    )
+                }
             }
         }
+    }
+
+    /** A dot of an eye: flat when [shade] is null (shut eyes), else in relief, its size and light from the shade. */
+    private fun litDot(x: Float, y: Float, fill: Float, shade: Float?, color: Color): FaceDot = if (shade == null) {
+        FaceDot(x, y, FACE_PITCH * (0.14f + 0.32f * fill), color)
+    } else {
+        FaceDot(
+            x,
+            y,
+            FACE_PITCH * (RELIEF_SMALL + RELIEF_GROW * min(1f, fill * shade * RELIEF_BOOST)),
+            color.copy(alpha = RELIEF_FLOOR + (1f - RELIEF_FLOOR) * shade)
+        )
+    }
+
+    /** Where the light on the eyes comes from: mostly from the front, leaning towards where they look. */
+    private fun light(): Triple<Float, Float, Float> {
+        val x = value[P.X] * LIGHT_FOLLOWS_X + LIGHT_X
+        val y = value[P.Y] * LIGHT_FOLLOWS_Y + LIGHT_Y
+        val n = sqrt(x * x + y * y + 1f)
+        return Triple(x / n, y / n, 1f / n)
     }
 
     /** How lit a dot at ([x], [y]) from the middle of an eye is: a rounded square cut by the lid or the cheek. */
@@ -543,7 +655,7 @@ internal class FaceMotion(
                 disc((57 + i * 7) * FACE_PITCH, -25 * FACE_PITCH, 3, color(alpha))
             }
         }
-        if (look == FaceLook.Asleep) sleepingZs()
+        if (look == FaceLook.Asleep && orb < 1f) sleepingZs()
         val c = since - CROUCH
         if (look == FaceLook.Done && c > 0f && c < CONFETTI_SECONDS) {
             val tints = listOf(colors.accent, colors.done, colors.failed, colors.waiting)
@@ -563,7 +675,7 @@ internal class FaceMotion(
             val c = ((since * 0.25f + i / 3f) % 1f + 1f) % 1f
             val x = ((0.6f + c * 0.34f) / FACE_PITCH).roundToInt()
             val y = ((-0.02f - c * 0.36f) / FACE_PITCH).roundToInt()
-            val tint = color(sin(c * PI.toFloat()))
+            val tint = color(sin(c * PI.toFloat()) * (1f - orb))
             Z.forEachIndexed { j, row ->
                 row.forEachIndexed { k, lit ->
                     if (lit ==
@@ -620,9 +732,13 @@ internal class FaceMotion(
     /** The light behind the eyes, and the wave that runs out when a sign comes. */
     fun glows(): List<FaceGlow> = buildList {
         val dim = if (look == FaceLook.Asleep) ASLEEP_GLOW else 1f
-        for (side in listOf(-1, 1)) {
-            add(FaceGlow(side * 0.44f + value[P.X], value[P.LIFT] + value[P.Y], 0.5f, 0f, 0.45f * dim))
+        val eyes = 1f - orb
+        if (eyes > 0f) {
+            for (side in listOf(-1, 1)) {
+                add(FaceGlow(side * 0.44f + value[P.X], value[P.LIFT] + value[P.Y], 0.5f, 0f, 0.45f * dim * eyes))
+            }
         }
+        if (orb > 0f) add(FaceGlow(0f, ORB_Y, ORB_RADIUS * 1.6f, 0f, 0.45f * dim * orb))
         if (ring < RING_SECONDS) {
             val r = 0.15f + ring * 1.1f
             add(FaceGlow(0f, value[P.LIFT], r + 0.05f, max(0f, r - 0.14f), 0.9f * (1f - ring / RING_SECONDS)))
@@ -651,6 +767,22 @@ internal class FaceMotion(
         val AROUND = listOf(-1 to -1, 0 to -1, 1 to -1, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0)
         val CROSS = listOf(-1 to -1, 1 to -1, 0 to 0, -1 to 1, 1 to 1)
 
+        /** Points spread evenly over a ball (a Fibonacci sphere), each with its own delay, swerve and burst. */
+        fun orbDots(random: Random): List<OrbDot> = List(ORB_DOTS) { i ->
+            val y = 1f - 2f * (i + 0.5f) / ORB_DOTS
+            val r = sqrt(1f - y * y)
+            val a = i * GOLDEN_ANGLE
+            OrbDot(
+                cos(a) * r,
+                y,
+                sin(a) * r,
+                random.nextFloat() - 0.5f,
+                random.nextFloat() - 0.5f,
+                random.nextFloat(),
+                (random.nextFloat() - 0.5f) * 0.3f
+            )
+        }
+
         fun FloatArray.setColor(color: Color) {
             this[P.RED] = color.red
             this[P.GREEN] = color.green
@@ -672,9 +804,81 @@ internal class FaceMotion(
     }
 }
 
+/*
+ * The relief of the eyes, as a dot sphere on a wall panel taught us: each eye is a little lit bead, whose dots
+ * shine where it faces the light and fade on its edges. The light leans with the look, so the shine shows where the
+ * eyes go before they get there. Shades come in a few steps only, so that each frame draws a handful of paths.
+ */
+private const val RELIEF_STEPS = 5
+private const val RELIEF_AMBIENT = 0.24f
+private const val RELIEF_DIFFUSE = 0.66f
+private const val RELIEF_SHINE = 0.55f
+private const val RELIEF_SHINE_POWER = 18
+private const val RELIEF_BULGE = 0.92f
+private const val RELIEF_FLOOR = 0.18f
+private const val RELIEF_SMALL = 0.12f
+private const val RELIEF_GROW = 0.36f
+private const val RELIEF_BOOST = 1.15f
+private const val LIGHT_X = -0.25f
+private const val LIGHT_Y = -0.35f
+private const val LIGHT_FOLLOWS_X = 2.6f
+private const val LIGHT_FOLLOWS_Y = 3f
+
+/**
+ * How lit a dot of an eye is, from 0 to 1, in [RELIEF_STEPS] steps: ([u], [v]) is where it stands in the eye, from -1
+ * to 1 edge to edge, and [light] the direction of the light, of length 1.
+ */
+internal fun faceShade(u: Float, v: Float, light: Triple<Float, Float, Float>): Float {
+    val edge = min(1f, u * u + v * v)
+    val nx = u * RELIEF_BULGE
+    val ny = v * RELIEF_BULGE
+    val nz = sqrt(1f - edge * RELIEF_BULGE)
+    val diffuse = max(0f, nx * light.first + ny * light.second + nz * light.third)
+    val lit = min(1f, RELIEF_AMBIENT + RELIEF_DIFFUSE * diffuse + RELIEF_SHINE * diffuse.pow(RELIEF_SHINE_POWER))
+    return (min(RELIEF_STEPS - 1, (lit * RELIEF_STEPS).toInt()) + 0.5f) / RELIEF_STEPS
+}
+
 private fun snap(x: Float) = (x / FACE_PITCH).roundToInt() * FACE_PITCH
 
 private fun ease(x: Float) = if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).pow(3) / 2f
+
+/** A point of the resting sphere: where on the ball, how it bursts, its delay and its swerve. */
+internal class OrbDot(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val jx: Float,
+    val jy: Float,
+    val delay: Float,
+    val swerve: Float
+)
+
+/** Seconds of « Il dort » before the shut eyes curl into the resting sphere. */
+internal const val DODO_SECONDS = 6f
+
+/** The sphere: how many dots, how big, where, how fast it turns and leans; how long it takes to curl and to wake. */
+private const val ORB_DOTS = 460
+private const val ORB_RADIUS = 0.36f
+private const val ORB_Y = 0.04f
+private const val ORB_SPIN = 0.35f
+private const val ORB_LEAN = 0.35f
+private const val ORB_FAINT = 0.08f
+private const val ORB_CURL = 1.5f
+private const val ORB_WAKE = 1.6f
+private const val ORB_LATE = 0.25f
+private const val ORB_BOW = 0.08f
+private const val GOLDEN_ANGLE = 2.39996f
+
+/** Waking: the burst takes the first 45 %, the flight to the eyes starts at 30 % and lasts 45 %. */
+private const val BURST_END = 0.45f
+private const val BURST_X = 0.55f
+private const val BURST_Y = 0.4f
+private const val FLY_FROM = 0.3f
+private const val FLY_SPAN = 0.45f
+
+/** A sleeping face is dimmed, and lights up again over about a second when it wakes. */
+private const val ASLEEP_DIM = 0.4f
+private const val DIM_RATE = 3f
 
 /** Shut eyes: a thin line of dots, as in the mock-up. */
 private const val ASLEEP_HEIGHT = 0.065f

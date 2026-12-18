@@ -45,7 +45,7 @@ enum class BcFaceMood(internal val look: FaceLook) {
     /** The PC « works » but has said nothing for a long while. */
     Sleepy(FaceLook.Sleepy),
 
-    /** Nothing to do on the PC: the companion sleeps until the next news. */
+    /** Nothing to do on the PC: it dozes a few seconds, then curls into a slowly turning sphere until the next news. */
     Asleep(FaceLook.Asleep)
 }
 

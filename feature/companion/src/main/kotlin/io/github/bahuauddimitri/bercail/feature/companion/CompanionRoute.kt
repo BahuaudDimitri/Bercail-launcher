@@ -228,20 +228,23 @@ fun CompanionView(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // One face for the sessions and for sleep, so that it goes on living from one to the other: it falls
+            // asleep, curls into its sphere, and wakes from it.
             when (screen) {
-                is CompanionScreen.Sessions -> BcFace(
-                    mood = if (screen.quiet) BcFaceMood.Sleepy else screen.lead.state.mood,
-                    modifier = Modifier.fillMaxWidth().weight(FACE_WEIGHT),
-                    waiting = screen.waiting,
-                    sessions = screen.all.map { it.state.mood },
-                    arrival = arrival
-                )
-
-                CompanionScreen.Asleep -> BcFace(
-                    mood = BcFaceMood.Asleep,
-                    modifier = Modifier.fillMaxWidth().weight(FACE_WEIGHT).graphicsLayer { alpha = ASLEEP_ALPHA },
-                    arrival = arrival
-                )
+                is CompanionScreen.Sessions, CompanionScreen.Asleep -> {
+                    val sessions = screen as? CompanionScreen.Sessions
+                    BcFace(
+                        mood = when {
+                            sessions == null -> BcFaceMood.Asleep
+                            sessions.quiet -> BcFaceMood.Sleepy
+                            else -> sessions.lead.state.mood
+                        },
+                        modifier = Modifier.fillMaxWidth().weight(FACE_WEIGHT),
+                        waiting = sessions?.waiting ?: 0,
+                        sessions = sessions?.all?.map { it.state.mood }.orEmpty(),
+                        arrival = arrival
+                    )
+                }
 
                 is CompanionScreen.Lit -> Column(
                     Modifier.graphicsLayer { alpha = arrival() },
@@ -262,9 +265,6 @@ fun CompanionView(
         }
     }
 }
-
-/** The sleeping face, dimmed: it may stay for half an hour, and the OLED screen must not keep its mark. */
-private const val ASLEEP_ALPHA = 0.4f
 
 /** The face takes the whole height. */
 private const val FACE_WEIGHT = 1f
