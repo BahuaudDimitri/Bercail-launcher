@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.isEqualTo
 import assertk.assertions.isTrue
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
 import io.github.bahuauddimitri.bercail.core.domain.access.Access
@@ -44,7 +45,8 @@ class CompanionSettingsUiTest {
             world.cities,
             world.mediaApps,
             world.messages,
-            world.rotation
+            world.rotation,
+            world.companionKit
         )
         compose.setContent {
             BcTheme { SettingsRoute(settings, onBack = {}, onAskAccess = { asked += it }, onOpenAccessPage = {}) }
@@ -114,5 +116,23 @@ class CompanionSettingsUiTest {
         show()
 
         compose.onNodeWithText("Veille rapide sur le côté").assertDoesNotExist()
+    }
+
+    @Test
+    fun `compagnon désactivé, le partage du programme PC n'est pas proposé`() {
+        show()
+
+        compose.onNodeWithText("Programme du PC").assertDoesNotExist()
+    }
+
+    @Test
+    fun `compagnon activé, le bouton « Envoyer » partage le programme du PC`() {
+        world.settings.change { it.copy(companionEnabled = true) }
+        show()
+        compose.onNodeWithText("Programme du PC").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("Envoyer").performScrollTo().performClick()
+
+        assertThat(world.companionKit.shared).isEqualTo(1)
     }
 }

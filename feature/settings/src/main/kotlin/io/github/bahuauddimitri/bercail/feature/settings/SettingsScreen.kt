@@ -190,7 +190,7 @@ fun SettingsScreen(
                 )
             }
         )
-        CompanionRows(state, actions::onCompanionEnabled, access)
+        CompanionRows(state, actions::onCompanionEnabled, actions::onShareCompanionKit, access)
         BcSectionLabel("Mise à jour")
         UpdateRow(state.update, actions::onUpdateTouched)
         BcSectionLabel("Android")
@@ -253,7 +253,12 @@ private fun UpdateRow(line: UpdateLine, onProceed: () -> Unit) {
  * automatic rotation, and the right to shorten the screen timeout for the quick nap, asked like the other sources.
  */
 @Composable
-private fun CompanionRows(state: SettingsUiState, onEnabled: (Boolean) -> Unit, access: AccessLinks) {
+private fun CompanionRows(
+    state: SettingsUiState,
+    onEnabled: (Boolean) -> Unit,
+    onShareCompanion: () -> Unit,
+    access: AccessLinks
+) {
     val enabled = state.settings.companionEnabled
     BcSectionLabel("Compagnon")
     BcSettingRow(
@@ -264,6 +269,11 @@ private fun CompanionRows(state: SettingsUiState, onEnabled: (Boolean) -> Unit, 
     if (enabled) {
         SourceRow(state.companion, Access.Bluetooth, access)
         SourceRow(state.nap, Access.SystemSettings, access)
+        BcSettingRow(
+            title = "Programme du PC",
+            subtitle = "Envoie les fichiers à installer sur Windows (Quick Share ou Bluetooth)",
+            trailing = { BcButton("Envoyer", onClick = onShareCompanion) }
+        )
     }
 }
 
