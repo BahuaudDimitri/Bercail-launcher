@@ -81,6 +81,8 @@ static class Tests
             noon.AddHours(-3).ToString("o") + " False");
         Check("un fichier de réveil abîmé vaut « jamais relancé »",
             (Unstick.Read("n'importe quoi").LastReset == null).ToString(), "True");
+        Check("le script de PowerShell vérifie d'abord qu'il s'arrête à la première erreur",
+            Radio.Script[1], "if ($ErrorActionPreference -ne 'Stop') { exit 7 }");
         Check("le script de PowerShell tient en une instruction par ligne et finit par exit 0",
             Radio.Script[Radio.Script.Length - 1], "exit 0");
 

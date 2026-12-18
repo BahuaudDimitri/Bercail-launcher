@@ -318,6 +318,7 @@ static class Radio
     public static readonly string[] Script =
     {
         "$ErrorActionPreference = 'Stop'",
+        "if ($ErrorActionPreference -ne 'Stop') { exit 7 }",
         "Add-Type -AssemblyName System.Runtime.WindowsRuntime",
         "$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]",
         "$null = [Windows.Devices.Radios.Radio,Windows.System.Devices,ContentType=WindowsRuntime]",
@@ -340,8 +341,12 @@ static class Radio
         start.UseShellExecute = false;
         start.RedirectStandardInput = true;
         start.CreateNoWindow = true;
+        // Le StandardInput de .NET Framework prend l'encodage d'entrée de la console et, en UTF-8, écrit un BOM dès
+        // le lancement : PowerShell le lirait comme le début de la première instruction. D'où un UTF-8 sans BOM.
+        Encoding console = Console.InputEncoding;
         try
         {
+            Console.InputEncoding = new UTF8Encoding(false);
             using (Process shell = Process.Start(start))
             {
                 foreach (string line in Script) shell.StandardInput.WriteLine(line);
@@ -353,6 +358,10 @@ static class Radio
         catch (System.ComponentModel.Win32Exception)
         {
             return 6;
+        }
+        finally
+        {
+            Console.InputEncoding = console;
         }
     }
 }
