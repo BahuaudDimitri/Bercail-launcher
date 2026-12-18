@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /** A screen saver's lifecycle, moved by hand. */
 private class DreamLifecycle : LifecycleOwner {
@@ -273,6 +274,20 @@ class CompanionUiTest {
         compose.mainClock.advanceTimeBy(FADE)
         compose.onNodeWithContentDescription("Le compagnon travaille").assertDoesNotExist()
         assertThat(link.listening).isFalse()
+    }
+
+    @Test
+    @Config(qualifiers = "land")
+    fun `lancé sur l'écran de verrouillage encore en paysage, le visage ne tourne pas une fois de plus`() {
+        compose.setContent { BcTheme { Box(Modifier.testTag("screen")) { CompanionRoute(link, enabled, side.side) } } }
+        compose.waitForIdle()
+        link.open()
+        compose.waitForIdle()
+
+        val screen = compose.onNodeWithTag("screen").fetchSemanticsNode().size
+        val face = compose.onNodeWithContentDescription("Le compagnon dort").fetchSemanticsNode().size
+        assertThat(face.width > face.height).isTrue()
+        assertThat(screen.width > screen.height).isTrue()
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.bahuauddimitri.bercail.feature.companion
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -74,6 +76,9 @@ fun CompanionRoute(
     onDisabled: () -> Unit = {}
 ) {
     val facing by remember(side) { side }.collectAsStateWithLifecycle(DeskSide.Upright)
+    // Started over the lock screen lying down, Android may keep the screen in landscape for a few seconds before it
+    // gives the screen saver its portrait: the screen already turned, the face must not turn once more.
+    val turnedByAndroid = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val lying = remember { MutableStateFlow(false) }
     LaunchedEffect(facing) { lying.value = facing.lying }
     // Stood up, the face fades out still turned the way it lay.
@@ -91,7 +96,10 @@ fun CompanionRoute(
     BcMomentScope(dayPart.moment) {
         CompanionView(
             shown,
-            modifier.lyingOn(turn).offset(BURN_IN_STEP * stepX, BURN_IN_STEP * stepY),
+            modifier.lyingOn(if (turnedByAndroid) DeskSide.Upright else turn).offset(
+                BURN_IN_STEP * stepX,
+                BURN_IN_STEP * stepY
+            ),
             showListening,
             arrival
         )
