@@ -178,7 +178,7 @@ private fun DrawScope.drawPondWind(t: Float, unit: Float) {
         val amp = (5f + (idx % 3) * 2.5f) * unit
         val endX = startX + span
         val ey = baseY - amp * 0.35f
-        val curlR = (7f + (idx % 3) * 2.5f) * unit
+        val curlR = (5.5f + (idx % 3) * 2.0f) * unit
         path.reset()
         path.moveTo(startX, baseY)
         path.cubicTo(
@@ -205,13 +205,13 @@ private fun DrawScope.drawPondWind(t: Float, unit: Float) {
             endX + curlR * 0.45f,
             ey - curlR * 0.35f
         )
-        val alpha = 0.22f * sin(cycle * PI).toFloat()
+        val alpha = 0.17f * sin(cycle * PI).toFloat()
         val brush = Brush.horizontalGradient(
             listOf(Color.Transparent, Color(0xFFF5FFE8).copy(alpha = alpha), Color.Transparent),
             startX = startX,
             endX = endX + curlR
         )
-        drawPath(path, brush = brush, style = Stroke(width = (1.6f + (idx % 2) * 0.5f) * unit, cap = StrokeCap.Round))
+        drawPath(path, brush = brush, style = Stroke(width = (0.95f + (idx % 2) * 0.3f) * unit, cap = StrokeCap.Round))
     }
 }
 
@@ -221,12 +221,12 @@ private fun DrawScope.drawWindMotes(t: Float, unit: Float) {
         val x = wrap01(((idx * 43 + 17) % 100) / 100f + t * (0.08f + (idx % 4) * 0.025f)) * size.width
         val y = ((idx * 59 + 13) % 92) / 100f * size.height + sin(t * 1.1f + idx * 0.9f) * 14f * unit
         val pulse = 0.55f + 0.45f * sin(t * 1.8f + idx * 1.3f)
-        val r = (1.3f + (idx % 3) * 0.55f) * unit
-        drawCircle(moteGlow.copy(alpha = 0.22f * pulse), radius = r * 2.5f, center = Offset(x, y))
-        drawCircle(Color.White.copy(alpha = 0.74f * pulse), radius = r, center = Offset(x, y))
+        val r = (0.85f + (idx % 3) * 0.35f) * unit
+        drawCircle(moteGlow.copy(alpha = 0.18f * pulse), radius = r * 2.2f, center = Offset(x, y))
+        drawCircle(Color.White.copy(alpha = 0.65f * pulse), radius = r, center = Offset(x, y))
     }
-    val leafLen = 3.25f * unit
-    val leafW = 1.6f * unit
+    val leafLen = 2.4f * unit
+    val leafW = 1.05f * unit
     val leafPath = Path().apply {
         moveTo(-leafLen, 0f)
         quadraticTo(0f, -leafW, leafLen, 0f)
@@ -240,7 +240,7 @@ private fun DrawScope.drawWindMotes(t: Float, unit: Float) {
             translate(lx, ly)
             rotate(t * (70f + idx * 14f) + idx * 50f, Offset.Zero)
         }) {
-            drawPath(leafPath, color = LEAF_TINTS[idx % LEAF_TINTS.size].copy(alpha = 0.68f))
+            drawPath(leafPath, color = LEAF_TINTS[idx % LEAF_TINTS.size].copy(alpha = 0.55f))
         }
     }
 }

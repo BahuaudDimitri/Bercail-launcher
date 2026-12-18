@@ -16,8 +16,8 @@ import kotlin.math.floor
 import kotlin.math.sin
 
 private val SNOW_SPEEDS = listOf(0.032f, 0.056f, 0.095f)
-private val SNOW_RADII = listOf(1.25f, 2.15f, 3.85f)
-private val SNOW_ALPHAS = listOf(0.34f, 0.58f, 0.44f)
+private val SNOW_RADII = listOf(0.85f, 1.45f, 2.55f)
+private val SNOW_ALPHAS = listOf(0.28f, 0.50f, 0.36f)
 
 private data class SnowPose(
     val pt: Offset,
@@ -67,7 +67,7 @@ private fun DrawScope.drawSnowFlake(t: Float, unit: Float, idx: Int, shelf: Rect
         val bottomFade = if (onShelf) 1f else ((1f - yNorm) / 0.14f).coerceIn(0f, 1f)
         SnowPose(Offset(x, yNorm * landY), (yNorm / 0.08f).coerceIn(0f, 1f) * bottomFade, crystal = true)
     }
-    val r = (SNOW_RADII[layer] + (idx % 3) * 0.35f) * unit
+    val r = (SNOW_RADII[layer] + (idx % 3) * 0.22f) * unit
     val shown = pose.copy(alpha = baseAlpha * pose.alpha, crystal = pose.crystal && idx % 9 == 2)
     drawFlakeMark(shown, r, layer, t * 0.6f + idx, unit)
 }
@@ -79,7 +79,7 @@ private fun shelfLandingPose(u: Float, seed: Int, layer: Int, landPt: Offset, un
     }
     val dir = if ((seed and 1) == 0) 1f else -1f
     val vx = dir * (6f + hash01(seed + 9) * 15f) * unit
-    val bh = (5f + hash01(seed + 13) * 11f + layer * 2.2f) * unit
+    val bh = (4.2f + hash01(seed + 13) * 8.5f + layer * 1.5f) * unit
     val firstHop = b < 0.62f
     val hb = if (firstHop) b / 0.62f else (b - 0.62f) / 0.38f
     val damp = if (firstHop) 1f else 0.34f
@@ -96,23 +96,23 @@ private fun DrawScope.drawFlakeMark(pose: SnowPose, r: Float, layer: Int, spin: 
             Color(0xFFEAF3FF).copy(alpha = pose.alpha * 0.35f),
             Color.Transparent
         )
-        drawCircle(brush = Brush.radialGradient(stops, pose.pt, r * 2.4f), radius = r * 2.4f, center = pose.pt)
+        drawCircle(brush = Brush.radialGradient(stops, pose.pt, r * 2.1f), radius = r * 2.1f, center = pose.pt)
     }
-    drawCircle(Color.White.copy(alpha = pose.alpha), radius = r * 0.72f, center = pose.pt)
+    drawCircle(Color.White.copy(alpha = pose.alpha), radius = r * 0.65f, center = pose.pt)
     if (pose.crystal) {
-        val arm = r * 1.35f
+        val arm = r * 1.25f
         repeat(3) { ray ->
             val ang = spin + ray * PI.toFloat() / 3f
             val delta = Offset(cos(ang) * arm, sin(ang) * arm)
-            drawLine(Color.White.copy(alpha = pose.alpha * 0.85f), pose.pt - delta, pose.pt + delta, 0.7f * unit)
+            drawLine(Color.White.copy(alpha = pose.alpha * 0.85f), pose.pt - delta, pose.pt + delta, 0.5f * unit)
         }
     }
     if (pose.puffPhase >= 0f) {
-        val puffAlpha = (1f - pose.puffPhase) * 0.55f
+        val puffAlpha = (1f - pose.puffPhase) * 0.45f
         val puffY = pose.landPt.y - sin(pose.puffPhase * PI).toFloat() * 3.5f * unit
         val puffDx = (2.2f + pose.puffPhase * 6f) * unit
-        drawCircle(Color.White.copy(alpha = puffAlpha), 0.85f * unit, Offset(pose.landPt.x - puffDx, puffY))
-        drawCircle(Color.White.copy(alpha = puffAlpha), 0.85f * unit, Offset(pose.landPt.x + puffDx, puffY))
+        drawCircle(Color.White.copy(alpha = puffAlpha), 0.62f * unit, Offset(pose.landPt.x - puffDx, puffY))
+        drawCircle(Color.White.copy(alpha = puffAlpha), 0.62f * unit, Offset(pose.landPt.x + puffDx, puffY))
     }
 }
 
@@ -140,24 +140,24 @@ private fun DrawScope.drawSnowShelfCap(t: Float, unit: Float, shelf: Rect) {
     capPath.lineTo(x1, shelf.top + 0.8f * unit)
     capPath.close()
     val capBrush = Brush.verticalGradient(
-        listOf(Color.White.copy(alpha = 0.94f), Color(0xFFD6E6FA).copy(alpha = 0.78f)),
-        startY = shelf.top - 7f * unit,
+        listOf(Color.White.copy(alpha = 0.90f), Color(0xFFD6E6FA).copy(alpha = 0.72f)),
+        startY = shelf.top - 4f * unit,
         endY = shelf.top + 1f * unit
     )
     drawPath(capPath, brush = capBrush)
-    drawPath(crestPath, color = Color.White.copy(alpha = 0.88f), style = Stroke(1.1f * unit, cap = StrokeCap.Round))
+    drawPath(crestPath, color = Color.White.copy(alpha = 0.82f), style = Stroke(0.75f * unit, cap = StrokeCap.Round))
     repeat(5) { i ->
         val nx = 0.14f + i * 0.18f
         val sx = x0 + nx * span
         val sy = shelf.top - snowCapHeightAt(nx, unit)
         val glint = (0.35f + 0.65f * sin(t * 1.7f + i * 2.3f)).coerceAtLeast(0f)
-        drawCircle(Color.White.copy(alpha = 0.75f * glint), radius = 1.15f * unit, center = Offset(sx, sy))
+        drawCircle(Color.White.copy(alpha = 0.75f * glint), radius = 0.85f * unit, center = Offset(sx, sy))
     }
 }
 
 private fun snowCapHeightAt(normX: Float, unit: Float): Float {
     val taper = sin(normX * PI).toFloat().coerceIn(0f, 1f)
-    return (3.4f + 1.5f * sin(normX * 15f) + 0.9f * cos(normX * 26f + 1.1f)) * unit * taper
+    return (1.8f + 0.85f * sin(normX * 15f) + 0.45f * cos(normX * 26f + 1.1f)) * unit * taper
 }
 
 private fun hash01(seed: Int): Float = (((seed * 1103515245 + 12345) ushr 16) and 0x7fff) / 32768f

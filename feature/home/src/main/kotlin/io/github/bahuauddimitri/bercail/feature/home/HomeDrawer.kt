@@ -57,8 +57,8 @@ internal fun HomeDrawer(
     links: HomeLinks,
     search: HomeSearch?,
     frost: BcFrost?,
-    brume: BcBrumeState? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    brume: BcBrumeState? = null
 ) {
     val listening = state.page == HomePage.Listen
     val searching = search?.open == true

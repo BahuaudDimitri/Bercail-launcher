@@ -245,7 +245,9 @@ private fun Accueil(
             }
         },
         drawer = {
-            Box(fading.goesDown(towardsListen)) { HomeDrawer(state, actions, links, search, sheetFrost, brume) }
+            Box(fading.goesDown(towardsListen)) {
+                HomeDrawer(state, actions, links, search, sheetFrost, brume = brume)
+            }
         }
     )
 }
