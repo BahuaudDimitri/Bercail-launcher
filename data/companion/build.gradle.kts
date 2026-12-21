@@ -45,7 +45,7 @@ android {
 }
 
 val kitSources = rootProject.fileTree("pc/compagnon") {
-    include("*.cs", "construire.bat", "installer.bat", "README.md")
+    include("*.cs", "hook.mjs", "construire.bat", "installer.bat", "README.md")
 }
 
 fun registerKitZip(name: String) = tasks.register<PackageCompanionKitTask>(name) {

@@ -11,11 +11,17 @@ using System.IO;
 using System.IO.Pipes;
 using System.Net;
 using System.Net.Sockets;
-using System.Runtime.InteropServices;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32;
+
+[assembly: AssemblyTitle("Bercail Compagnon")]
+[assembly: AssemblyDescription("Relais Bluetooth local pour le compagnon de bureau Bercail")]
+[assembly: AssemblyProduct("Bercail")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 /// <summary>Le contrat de message, le même que celui du téléphone (companionSessionsOf).</summary>
 static class Contract
@@ -334,7 +340,7 @@ static class Unstick
         Save(memory);
     }
 
-    /// <summary>Un essai raté : au deuxième TimedOut de suite, le Bluetooth du PC est relancé si c'est permis.</summary>
+    /// <summary>Un essai raté : au deuxième TimedOut de suite, rappelle de couper et rallumer le Bluetooth si besoin.</summary>
     public static void Failed(SocketException e)
     {
         if (e.SocketErrorCode != SocketError.TimedOut)
@@ -348,17 +354,14 @@ static class Unstick
         if (!ShouldReset(timeouts, memory, now)) return;
         timeouts = 0;
         Save(new Memory { LastReset = now, ConnectedSince = false });
-        Console.WriteLine("Le Bluetooth du PC semble bloqué : je le coupe et le rallume…");
-        Cycle();
+        Console.WriteLine("Le Bluetooth du PC semble bloqué : coupe-le et rallume-le dans les paramètres rapides de Windows.");
     }
 
-    /// <summary>« envoyer.exe reveil » : coupe et rallume le Bluetooth du PC, à la demande.</summary>
+    /// <summary>« envoyer.exe reveil » : rappelle comment relancer le Bluetooth à la main (sans script caché).</summary>
     public static int Cycle()
     {
-        int code = Radio.Cycle();
-        Console.WriteLine(code == 0 ? "Bluetooth du PC relancé." :
-            "Impossible de relancer le Bluetooth du PC (code " + code + ") : coupe-le et rallume-le à la main.");
-        return code == 0 ? 0 : 4;
+        Console.WriteLine("Le Bluetooth du PC semble bloqué : coupe-le et rallume-le dans les paramètres rapides de Windows.");
+        return 0;
     }
 
     static string FilePath()
@@ -374,64 +377,6 @@ static class Unstick
     static void Save(Memory memory)
     {
         File.WriteAllText(FilePath(), Write(memory));
-    }
-}
-
-/// <summary>
-/// Couper et rallumer le Bluetooth du PC, sans droits d'administrateur : l'API Radio de Windows, appelée par
-/// PowerShell (le csc.exe de .NET Framework 4 ne sait pas l'appeler seul). Le script passe par l'entrée de
-/// PowerShell, une ligne par instruction, et rien n'est écrit sur le disque.
-/// </summary>
-static class Radio
-{
-    public static readonly string[] Script =
-    {
-        "$ErrorActionPreference = 'Stop'",
-        "if ($ErrorActionPreference -ne 'Stop') { exit 7 }",
-        "Add-Type -AssemblyName System.Runtime.WindowsRuntime",
-        "$asTask = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0]",
-        "$null = [Windows.Devices.Radios.Radio,Windows.System.Devices,ContentType=WindowsRuntime]",
-        "$status = [Windows.Devices.Radios.RadioAccessStatus]",
-        "$t = $asTask.MakeGenericMethod($status).Invoke($null, @([Windows.Devices.Radios.Radio]::RequestAccessAsync())); $null = $t.Wait(-1)",
-        "$t = $asTask.MakeGenericMethod([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]).Invoke($null, @([Windows.Devices.Radios.Radio]::GetRadiosAsync())); $null = $t.Wait(-1)",
-        "$bt = @($t.Result | Where-Object { $_.Kind -eq 'Bluetooth' })",
-        "if ($bt.Count -eq 0) { exit 2 }",
-        "foreach ($r in $bt) { $t = $asTask.MakeGenericMethod($status).Invoke($null, @($r.SetStateAsync('Off'))); $null = $t.Wait(-1); if ($t.Result -ne 'Allowed') { exit 3 } }",
-        "Start-Sleep -Seconds 2",
-        "foreach ($r in $bt) { $t = $asTask.MakeGenericMethod($status).Invoke($null, @($r.SetStateAsync('On'))); $null = $t.Wait(-1) }",
-        "Start-Sleep -Seconds 3",
-        "exit 0"
-    };
-
-    /// <summary>
-    /// Le script passe en -EncodedCommand (UTF-16 en base64), pas par l'entrée standard : le StandardInput de
-    /// .NET Framework prend l'encodage de la console et, en UTF-8, écrit un BOM dès Process.Start, que PowerShell lit
-    /// comme le début de la première instruction (exit 7). Ici, aucun encodage de console n'entre en jeu.
-    /// </summary>
-    public static string Arguments()
-    {
-        string script = string.Join("\n", Script);
-        return "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-    }
-
-    /// <summary>0 si le Bluetooth a été coupé puis rallumé ; sinon le code de PowerShell.</summary>
-    public static int Cycle()
-    {
-        ProcessStartInfo start = new ProcessStartInfo("powershell.exe", Arguments());
-        start.UseShellExecute = false;
-        start.CreateNoWindow = true;
-        try
-        {
-            using (Process shell = Process.Start(start))
-            {
-                if (!shell.WaitForExit(30000)) return 5;
-                return shell.ExitCode;
-            }
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            return 6;
-        }
     }
 }
 
@@ -639,74 +584,18 @@ static class Relay
     static void StartDetached()
     {
         string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
-        STARTUPINFO si = new STARTUPINFO();
-        si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
-        PROCESS_INFORMATION pi;
-        const uint DetachedNoWindow = 0x08000008; // CREATE_NO_WINDOW | DETACHED_PROCESS
-        StringBuilder cmdLine = new StringBuilder("\"" + exe + "\" relais");
-        if (CreateProcess(exe, cmdLine, IntPtr.Zero, IntPtr.Zero, false, DetachedNoWindow,
-            IntPtr.Zero, Path.GetDirectoryName(exe), ref si, out pi))
-        {
-            CloseHandle(pi.hProcess);
-            CloseHandle(pi.hThread);
-        }
+        ProcessStartInfo start = new ProcessStartInfo(exe, "relais");
+        start.UseShellExecute = true;
+        start.WindowStyle = ProcessWindowStyle.Hidden;
+        start.WorkingDirectory = Path.GetDirectoryName(exe);
+        Process.Start(start);
     }
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    struct STARTUPINFO
-    {
-        public int cb;
-        public string lpReserved;
-        public string lpDesktop;
-        public string lpTitle;
-        public int dwX;
-        public int dwY;
-        public int dwXSize;
-        public int dwYSize;
-        public int dwXCountChars;
-        public int dwYCountChars;
-        public int dwFillAttribute;
-        public int dwFlags;
-        public short wShowWindow;
-        public short cbReserved2;
-        public IntPtr lpReserved2;
-        public IntPtr hStdInput;
-        public IntPtr hStdOutput;
-        public IntPtr hStdError;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    struct PROCESS_INFORMATION
-    {
-        public IntPtr hProcess;
-        public IntPtr hThread;
-        public int dwProcessId;
-        public int dwThreadId;
-    }
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    static extern bool CreateProcess(
-        string lpApplicationName,
-        StringBuilder lpCommandLine,
-        IntPtr lpProcessAttributes,
-        IntPtr lpThreadAttributes,
-        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles,
-        uint dwCreationFlags,
-        IntPtr lpEnvironment,
-        string lpCurrentDirectory,
-        ref STARTUPINFO lpStartupInfo,
-        out PROCESS_INFORMATION lpProcessInformation);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    static extern bool CloseHandle(IntPtr hObject);
 
     static bool TrySendToPipe(string line, int timeoutMs)
     {
         try
         {
-            using (NamedPipeClientStream client = new NamedPipeClientStream(".", PipeName(), PipeDirection.Out))
+            using (NamedPipeClientStream client = new NamedPipeClientStream(".", PipeName(), PipeDirection.InOut))
             {
                 client.Connect(timeoutMs);
                 byte[] data = new UTF8Encoding(false).GetBytes(line + "\n");
@@ -748,7 +637,7 @@ static class Relay
             }
             try
             {
-                using (NamedPipeServerStream server = new NamedPipeServerStream(pipeName, PipeDirection.In, 4))
+                using (NamedPipeServerStream server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 4))
                 {
                     while (true)
                     {
@@ -1017,7 +906,7 @@ static class Program
         Console.WriteLine("envoyer.exe                                 garde la connexion ouverte : 1, 2, 3, w, a, f, e, o, q");
         Console.WriteLine("envoyer.exe essai [20]                      alterne work et wait, une fois toutes les 3 s");
         Console.WriteLine("envoyer.exe demo [3]                        une session, puis plusieurs, 8 s par étape, 3 tours");
-        Console.WriteLine("envoyer.exe reveil                          coupe et rallume le Bluetooth du PC");
+        Console.WriteLine("envoyer.exe reveil                          rappelle comment relancer le Bluetooth à la main");
         Console.WriteLine("envoyer.exe installer [options]             installe le compagnon et branche les hooks détectés");
         Console.WriteLine("envoyer.exe desinstaller                    retire les hooks et l'exécutable installé");
         Console.WriteLine("envoyer.exe appareils                       liste les appareils Bluetooth appairés");
