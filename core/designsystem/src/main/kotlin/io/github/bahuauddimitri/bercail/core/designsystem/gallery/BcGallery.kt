@@ -540,6 +540,7 @@ private fun Brume() {
         spotIndex = 0,
         active = playing,
         state = state,
+        weather = BcWeather.entries[weather],
         modifier = Modifier.fillMaxWidth().height(BRUME_HEIGHT).wakesBrume(state)
     )
 }

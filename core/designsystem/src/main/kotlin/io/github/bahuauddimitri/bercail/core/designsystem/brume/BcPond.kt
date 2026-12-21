@@ -23,22 +23,28 @@ import io.github.bahuauddimitri.bercail.core.designsystem.motion.rememberPowerSa
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
 import kotlinx.coroutines.delay
 
-/** Landscape and mood behind the top-down duck and frog companions. */
+/** Twelve seasonal and gleamy biomes behind the top-down duck and frog companions. */
 enum class BcPondGround {
-    WaterDay,
-    GrassClear,
-    RainWater,
-    WindGrass,
-    SnowDusk,
-    NightPond
+    SpringPond,
+    SpringGlade,
+    SakuraPond,
+    DawnPond,
+    SummerPond,
+    SummerGlade,
+    AutumnSunset,
+    AutumnGlade,
+    TwilightPond,
+    WinterSnow,
+    NightPond,
+    NightGlade
 }
 
 private class PondTapState(var duckAt: Float = NO_TAP, var frogAt: Float = NO_TAP, var origin: Offset = Offset.Zero)
 
 /**
- * Calm top-down animated pond wallpaper featuring the duck and frog companions in clean vector-style landscapes with
- * weather effects, moment lighting and soft shadow play. Moves at 20 fps at most, freezes after 10 seconds without a
- * touch, and stops in battery saver or when Android disables animations.
+ * Calm top-down 5-plane modular pond wallpaper featuring the duck and frog companions inside painterly 90° gouache
+ * biomes with unified sun shadows, atmospheric lighting, gouache grain and live weather. Moves at 20 fps at most,
+ * freezes after 10 seconds without a touch, and stops in battery saver or when Android disables animations.
  */
 @Composable
 fun BcPond(
@@ -47,7 +53,9 @@ fun BcPond(
     active: Boolean,
     modifier: Modifier = Modifier,
     state: BcBrumeState = rememberBcBrumeState(),
-    rightVeil: Boolean = true
+    rightVeil: Boolean = true,
+    weather: BcWeather = BcWeather.Clear,
+    daySeed: Int = 1
 ) {
     val reduced = BcTheme.motion.reduced
     val moment = BcTheme.moment
@@ -72,7 +80,10 @@ fun BcPond(
     DisposableEffect(state) { onDispose { state.isAnimating = false } }
     SideEffect { state.compositions++ }
     SlowScreenWhileAlone(state)
-    val sprites = rememberPondSprites()
+
+    val rawSprites = rememberPondSprites()
+    val composition = remember(daySeed, ground, spotIndex) { composePondDay(daySeed, ground, spotIndex) }
+    val assets = rememberPondBiomeAssets(ground, moment, weather, composition, rawSprites)
 
     Canvas(
         modifier
@@ -80,18 +91,18 @@ fun BcPond(
             .onGloballyPositioned { taps.origin = it.positionInRoot() }
             .clearAndSetSemantics {}
     ) {
-        val frame = PondFrame(seconds.value, ground, spotIndex, moment, taps.duckAt, taps.frogAt)
+        val frame = PondFrame(seconds.value, ground, weather, spotIndex, moment, taps.duckAt, taps.frogAt)
         val shelf = state.snowShelf.let { if (it == Rect.Zero) it else it.translate(-taps.origin.x, -taps.origin.y) }
-        drawPond(frame, sprites, rightVeil, shelf)
+        drawPond(frame, PondDrawBundle(composition, assets, rightVeil, shelf))
     }
 }
 
-/** Reports this element's root bounds as a snow-catching ledge for [BcPond] while [active]. */
+/** Reports this element's root bounds as a snow- and rain-catching ledge for [BcPond] while [active]. */
 fun Modifier.snowShelfFor(state: BcBrumeState, active: Boolean = true): Modifier = onGloballyPositioned { coords ->
     state.snowShelf = if (active && coords.isAttached) coords.boundsInRoot() else Rect.Zero
 }
 
-/** Clears any reported snow ledge on [BcBrumeState]. */
+/** Clears any reported weather ledge on [BcBrumeState]. */
 fun BcBrumeState.clearSnowShelf() {
     snowShelf = Rect.Zero
 }

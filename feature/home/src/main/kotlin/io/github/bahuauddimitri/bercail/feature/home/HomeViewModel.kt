@@ -38,7 +38,9 @@ import io.github.bahuauddimitri.bercail.core.domain.screen.PondGround
 import io.github.bahuauddimitri.bercail.core.domain.screen.PondSpot
 import io.github.bahuauddimitri.bercail.core.domain.screen.backgroundFor
 import io.github.bahuauddimitri.bercail.core.domain.screen.nextPondSpot
+import io.github.bahuauddimitri.bercail.core.domain.screen.pondDaySeed
 import io.github.bahuauddimitri.bercail.core.domain.screen.pondGroundFor
+import io.github.bahuauddimitri.bercail.core.domain.screen.pondSeasonFor
 import io.github.bahuauddimitri.bercail.core.domain.settings.Settings
 import io.github.bahuauddimitri.bercail.core.domain.settings.SettingsSource
 import io.github.bahuauddimitri.bercail.core.domain.time.AlarmSource
@@ -120,7 +122,8 @@ data class HomeUiState(
     val drawerExpanded: Boolean = false,
     val background: HomeBackground = HomeBackground.Wallpaper,
     val pondSpot: PondSpot = PondSpot(0),
-    val pondGround: PondGround = PondGround.WaterDay,
+    val pondGround: PondGround = PondGround.SummerPond,
+    val pondDaySeed: Int = 1,
     /** False until the sources have been read once: nothing is drawn before. */
     val loaded: Boolean = false
 )
@@ -298,6 +301,9 @@ class HomeViewModel private constructor(
         val favorites = favoritesAmong(drawer.conversations, drawer.settings.favoritePeople)
         val weather = day.forecast?.let { weatherAt(day.now, it) }
         val condition = weather?.condition ?: WeatherCondition.Clear
+        val today = day.now.toLocalDate()
+        val seed = pondDaySeed(today)
+        val season = pondSeasonFor(today.month)
         return HomeUiState(
             glance = if (day.agendaAllowed) glanceAt(day.now, day.events) else closedGlance,
             weatherLine = weather?.line,
@@ -329,7 +335,8 @@ class HomeViewModel private constructor(
             drawerExpanded = choices.drawerExpanded ?: drawer.settings.drawerExpandedAtStart,
             background = backgroundFor(media, drawer.settings.idleBackground),
             pondSpot = choices.pondSpot,
-            pondGround = pondGroundFor(condition, part, choices.pondSpot.alternateGround),
+            pondGround = pondGroundFor(condition, part, season, seed, choices.pondSpot.alternateGround),
+            pondDaySeed = seed,
             loaded = true
         )
     }

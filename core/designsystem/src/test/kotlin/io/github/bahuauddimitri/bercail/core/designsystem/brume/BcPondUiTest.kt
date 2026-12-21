@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -35,9 +36,11 @@ class BcPondUiTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val state = BcBrumeState()
     private var active by mutableStateOf(true)
-    private var ground by mutableStateOf(BcPondGround.WaterDay)
+    private var ground by mutableStateOf(BcPondGround.SummerPond)
     private var spotIndex by mutableIntStateOf(0)
     private var moment by mutableStateOf(BcMoment.Day)
+    private var weather by mutableStateOf(BcWeather.Clear)
+    private var daySeed by mutableIntStateOf(1)
 
     private fun showPond() = compose.setContent {
         BcTheme {
@@ -47,6 +50,8 @@ class BcPondUiTest {
                     spotIndex = spotIndex,
                     active = active,
                     state = state,
+                    weather = weather,
+                    daySeed = daySeed,
                     modifier = Modifier.fillMaxSize().wakesBrume(state).testTag("pond")
                 )
             }
@@ -95,8 +100,9 @@ class BcPondUiTest {
         showPond()
         compose.mainClock.advanceTimeBy(11_000)
 
-        ground = BcPondGround.RainWater
+        ground = BcPondGround.SpringPond
         spotIndex = 3
+        daySeed = 7
         compose.waitForIdle()
 
         assertThat(state.isAnimating).isEqualTo(true)
@@ -119,7 +125,7 @@ class BcPondUiTest {
     }
 
     @Test
-    fun `l'étang ne recompose pas son composant à chaque image et supporte chaque paysage`() {
+    fun `l'étang ne recompose pas à chaque image et dessine les douze biomes`() {
         showPond()
         val initialCompositions = state.compositions
 
@@ -135,6 +141,22 @@ class BcPondUiTest {
             compose.waitForIdle()
             compose.mainClock.advanceTimeBy(250)
         }
+    }
+
+    @Test
+    fun `la pluie, le vent et la neige se dessinent sans erreur sur le rebord de recherche`() {
+        state.snowShelf = Rect(24f, 600f, 320f, 636f)
+        showPond()
+
+        BcWeather.entries.forEach { currentWeather ->
+            weather = currentWeather
+            ground = if (currentWeather == BcWeather.Snow) BcPondGround.WinterSnow else BcPondGround.SpringPond
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(250)
+        }
+
+        state.clearSnowShelf()
+        assertThat(state.snowShelf).isEqualTo(Rect.Zero)
     }
 
     @Test
@@ -160,7 +182,7 @@ class BcPondUiTest {
         compose.onNodeWithTag("pond").performTouchInput {
             click(Offset(width * 0.25f, height * 0.56f))
         }
-        ground = BcPondGround.RainWater
+        weather = BcWeather.Rain
         compose.waitForIdle()
         val afterFrogTap = state.compositions
 

@@ -51,7 +51,9 @@ internal fun HomeBackdrop(state: HomeUiState, brume: BcBrumeState, frost: BcFros
             active = state.pondMoves(searching),
             modifier = Modifier.fillMaxSize().testTag(POND_TAG).frostSource(frost),
             state = brume,
-            rightVeil = true
+            rightVeil = true,
+            weather = state.weather.look,
+            daySeed = state.pondDaySeed
         )
     } else if (opacity < 1f) {
         // Under Brume, over the wallpaper: the agenda stays readable on any picture.

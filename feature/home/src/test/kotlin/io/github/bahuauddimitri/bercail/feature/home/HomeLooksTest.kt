@@ -89,12 +89,18 @@ class HomeLooksTest {
 
     @Test
     fun `chaque paysage de l'étang correspond à son apparence et se fige sous une feuille ou la recherche`() {
-        assertThat(PondGround.WaterDay.look).isEqualTo(BcPondGround.WaterDay)
-        assertThat(PondGround.GrassClear.look).isEqualTo(BcPondGround.GrassClear)
-        assertThat(PondGround.RainWater.look).isEqualTo(BcPondGround.RainWater)
-        assertThat(PondGround.WindGrass.look).isEqualTo(BcPondGround.WindGrass)
-        assertThat(PondGround.SnowDusk.look).isEqualTo(BcPondGround.SnowDusk)
+        assertThat(PondGround.SpringPond.look).isEqualTo(BcPondGround.SpringPond)
+        assertThat(PondGround.SpringGlade.look).isEqualTo(BcPondGround.SpringGlade)
+        assertThat(PondGround.SakuraPond.look).isEqualTo(BcPondGround.SakuraPond)
+        assertThat(PondGround.DawnPond.look).isEqualTo(BcPondGround.DawnPond)
+        assertThat(PondGround.SummerPond.look).isEqualTo(BcPondGround.SummerPond)
+        assertThat(PondGround.SummerGlade.look).isEqualTo(BcPondGround.SummerGlade)
+        assertThat(PondGround.AutumnSunset.look).isEqualTo(BcPondGround.AutumnSunset)
+        assertThat(PondGround.AutumnGlade.look).isEqualTo(BcPondGround.AutumnGlade)
+        assertThat(PondGround.TwilightPond.look).isEqualTo(BcPondGround.TwilightPond)
+        assertThat(PondGround.WinterSnow.look).isEqualTo(BcPondGround.WinterSnow)
         assertThat(PondGround.NightPond.look).isEqualTo(BcPondGround.NightPond)
+        assertThat(PondGround.NightGlade.look).isEqualTo(BcPondGround.NightGlade)
 
         val idle = HomeUiState()
         assertThat(idle.pondMoves(searching = false)).isTrue()
