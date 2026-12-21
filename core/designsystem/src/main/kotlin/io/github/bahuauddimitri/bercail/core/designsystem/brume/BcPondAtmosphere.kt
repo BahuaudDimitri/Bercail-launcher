@@ -49,9 +49,9 @@ internal fun DrawScope.drawGroundLifeOverlays(t: Float, biome: PondBiomeSpec, we
             withTransform({
                 translate(kx, ky)
                 rotate(-14f + sin(t * 0.22f + i) * 4.5f, Offset.Zero)
-                scale(rad, rad * 0.56f, Offset.Zero)
+                scale(1f, 0.56f, Offset.Zero)
             }) {
-                drawGlowCircle(biome.shadow, alpha, Offset.Zero, 1f)
+                drawGlowCircle(biome.shadow, alpha, Offset.Zero, rad)
             }
         }
     }
@@ -79,9 +79,9 @@ private fun DrawScope.drawWaterCaustics(t: Float, biome: PondBiomeSpec) {
         withTransform({
             translate(cx, cy)
             rotate(sin(t * 0.22f + i) * 20f, Offset.Zero)
-            scale(rx, ry, Offset.Zero)
+            scale(1f, ry / rx, Offset.Zero)
         }) {
-            drawGlowCircle(tint, alpha, Offset.Zero, 1f)
+            drawGlowCircle(tint, alpha, Offset.Zero, rx)
         }
     }
     val path = Path()
@@ -225,14 +225,16 @@ private fun DrawScope.drawSeasonGlowGlue(
     }
     when (biome.season) {
         BiomeSeason.Dawn -> {
+            val rx = w * 0.52f
+            val ryRatio = (h * 0.07f) / rx
             repeat(3) { i ->
                 val mx = w * (0.5f + sin(t * 0.16f + i * 1.8f) * 0.16f)
                 val my = h * (0.26f + i * 0.24f)
                 withTransform({
                     translate(mx, my)
-                    scale(w * 0.52f, h * 0.07f, Offset.Zero)
+                    scale(1f, ryRatio, Offset.Zero)
                 }) {
-                    drawGlowCircle(Color(0xFFFFF6EC), 0.14f, Offset.Zero, 1f)
+                    drawGlowCircle(Color(0xFFFFF6EC), 0.14f, Offset.Zero, rx)
                 }
             }
             drawSparkleDots(t, Color(0xFFFFF6E0), 12, 0.14f, 0.68f)

@@ -255,6 +255,7 @@ private fun paintCompanionLighting(canvas: Canvas, light: CompanionLight) {
     paint.color = tint.toArgb()
     canvas.drawRect(0f, 0f, light.w, light.h, paint)
 
+    paint.alpha = 255
     val bounceColor = light.biome.groundMid.copy(alpha = 0.19f).toArgb()
     paint.shader = LinearGradient(0f, light.h * 0.45f, 0f, light.h, 0, bounceColor, Shader.TileMode.CLAMP)
     canvas.drawRect(0f, 0f, light.w, light.h, paint)

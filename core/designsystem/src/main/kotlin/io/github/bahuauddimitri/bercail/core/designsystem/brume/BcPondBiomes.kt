@@ -21,20 +21,24 @@ internal enum class PropCategory(val targetAlbedoLum: Float) {
     Blossom(0.74f)
 }
 
-internal enum class PondPropKey(@param:DrawableRes val resId: Int, val category: PropCategory) {
-    FgCanopyRound(R.drawable.bc_prop_fg_canopy_round, PropCategory.Foliage),
-    FgCanopyAiry(R.drawable.bc_prop_fg_canopy_airy, PropCategory.Foliage),
-    FgCanopyRosette(R.drawable.bc_prop_fg_canopy_rosette, PropCategory.Foliage),
-    FgCanopyLobe(R.drawable.bc_prop_fg_canopy_lobe, PropCategory.Foliage),
-    FgCanopySunlit(R.drawable.bc_prop_fg_canopy_sunlit, PropCategory.Foliage),
-    FgBouldersA(R.drawable.bc_prop_fg_boulders_a, PropCategory.Stone),
-    FgBouldersB(R.drawable.bc_prop_fg_boulders_b, PropCategory.Stone),
-    FgMossyRocks(R.drawable.bc_prop_fg_mossy_rocks, PropCategory.Stone),
-    FgBranchCurve(R.drawable.bc_prop_fg_branch_curve, PropCategory.Foliage),
-    FgReedsStar(R.drawable.bc_prop_fg_reeds_star, PropCategory.Accent),
-    FgReedsFan(R.drawable.bc_prop_fg_reeds_fan, PropCategory.Accent),
-    FgReedsBroad(R.drawable.bc_prop_fg_reeds_broad, PropCategory.Accent),
-    FgLogMossy(R.drawable.bc_prop_fg_log_mossy, PropCategory.Stone),
+internal enum class PondPropKey(
+    @param:DrawableRes val resId: Int,
+    val category: PropCategory,
+    val sizeBoost: Float = 1f
+) {
+    FgCanopyRound(R.drawable.bc_prop_fg_canopy_round, PropCategory.Foliage, 4f / 3f),
+    FgCanopyAiry(R.drawable.bc_prop_fg_canopy_airy, PropCategory.Foliage, 4f / 3f),
+    FgCanopyRosette(R.drawable.bc_prop_fg_canopy_rosette, PropCategory.Foliage, 4f / 3f),
+    FgCanopyLobe(R.drawable.bc_prop_fg_canopy_lobe, PropCategory.Foliage, 4f / 3f),
+    FgCanopySunlit(R.drawable.bc_prop_fg_canopy_sunlit, PropCategory.Foliage, 4f / 3f),
+    FgBouldersA(R.drawable.bc_prop_fg_boulders_a, PropCategory.Stone, 4f / 3f),
+    FgBouldersB(R.drawable.bc_prop_fg_boulders_b, PropCategory.Stone, 4f / 3f),
+    FgMossyRocks(R.drawable.bc_prop_fg_mossy_rocks, PropCategory.Stone, 4f / 3f),
+    FgBranchCurve(R.drawable.bc_prop_fg_branch_curve, PropCategory.Foliage, 4f / 3f),
+    FgReedsStar(R.drawable.bc_prop_fg_reeds_star, PropCategory.Accent, 4f / 3f),
+    FgReedsFan(R.drawable.bc_prop_fg_reeds_fan, PropCategory.Accent, 4f / 3f),
+    FgReedsBroad(R.drawable.bc_prop_fg_reeds_broad, PropCategory.Accent, 4f / 3f),
+    FgLogMossy(R.drawable.bc_prop_fg_log_mossy, PropCategory.Stone, 4f / 3f),
     MidSteppingStoneA(R.drawable.bc_prop_mid_stepping_stone_a, PropCategory.Stone),
     MidSteppingStoneB(R.drawable.bc_prop_mid_stepping_stone_b, PropCategory.Stone),
     MidMossClover(R.drawable.bc_prop_mid_moss_clover, PropCategory.Foliage),
