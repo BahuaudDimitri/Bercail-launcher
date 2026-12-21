@@ -36,8 +36,11 @@ internal fun DrawScope.drawGroundLifeOverlays(t: Float, biome: PondBiomeSpec, we
     val h = size.height
     when {
         biome.isWater && weather != BcWeather.Rain -> drawWaterCaustics(t, biome)
+
         biome.isNight -> drawSparkleDots(t, Color(0xFFDAF0FF), 14, 0.10f, 0.74f)
+
         biome.isSnow -> drawSparkleDots(t, Color(0xFFF8FCFF), 14, 0.18f, 0.68f)
+
         else -> repeat(5) { i ->
             val kx = (0.16f + ((i * 23) % 68) / 100f + sin(t * 0.32f + i * 1.4f) * 0.045f) * w
             val ky = (0.20f + ((i * 31) % 58) / 100f + cos(t * 0.26f + i * 1.1f) * 0.025f) * h
@@ -140,14 +143,18 @@ private fun DrawScope.drawOneMicroDetail(t: Float, m: MicroDetail, r: Float, pal
         MicroKind.Petal -> drawOval(
             palette.petal.copy(alpha = m.alpha), Offset(-r * 1.5f, -r * 0.85f), Size(r * 3f, r * 1.7f)
         )
+
         MicroKind.Bud -> drawCircle(Color(0xFFE2FCF6).copy(alpha = m.alpha * 0.85f), r * 0.85f, Offset.Zero)
+
         MicroKind.Pebble -> drawOval(
             palette.shadow.copy(alpha = m.alpha * 0.34f), Offset(-r * 1.3f, -r * 0.9f), Size(r * 2.6f, r * 1.8f)
         )
+
         MicroKind.Crystal -> {
             val tw = 0.55f + 0.45f * sin(t * 1.8f + m.phase)
             drawCircle(Color(0xFFF6FAFF).copy(alpha = m.alpha * tw), r * 0.9f, Offset.Zero)
         }
+
         MicroKind.Speck -> drawOval(
             palette.speck.copy(alpha = m.alpha * if (palette.weather == BcWeather.Rain) 0.6f else 0.85f),
             Offset(-r * 1.15f, -r * 0.75f),
@@ -210,8 +217,8 @@ private fun DrawScope.drawSeasonGlowGlue(
     when (biome.season) {
         BiomeSeason.Dawn -> {
             repeat(3) { i ->
-                val my = h * (0.26f + i * 0.24f)
                 val mx = w * (0.5f + sin(t * 0.16f + i * 1.8f) * 0.16f)
+                val my = h * (0.26f + i * 0.24f)
                 withTransform({
                     translate(mx, my)
                     scale(w * 0.52f, h * 0.07f, Offset.Zero)
@@ -221,28 +228,29 @@ private fun DrawScope.drawSeasonGlowGlue(
             }
             drawSparkleDots(t, Color(0xFFFFF6E0), 12, 0.14f, 0.68f)
         }
+
         BiomeSeason.Sunset -> {
             drawGlowCircle(Color(0xFFFFD698), 0.22f, Offset(w * 0.54f, h * 0.34f), w * 0.72f)
             drawSparkleDots(t, Color(0xFFFFF2CC), 14, 0.18f, 0.72f)
         }
+
         BiomeSeason.Twilight -> {
             drawGlowCircle(Color(0xFFFFC6B2), 0.18f, Offset(w * 0.62f, h * 0.28f), w * 0.64f)
             drawSparkleDots(t, Color(0xFFF8F0FF), 18, 0.06f, 0.48f)
             drawFireflies(t, 6, unit, 0.42f)
         }
+
         else -> Unit
     }
     val sun = sunVectorFor(biome, moment)
-    drawRect(
-        Brush.linearGradient(
-            0f to tint.copy(alpha = 0.15f),
-            0.55f to Color.Transparent,
-            1f to biome.shadow.copy(alpha = 0.16f),
-            start = Offset(if (sun.dx >= 0f) 0f else w, 0f),
-            end = Offset(if (sun.dx >= 0f) w else 0f, h)
-        ),
-        blendMode = BlendMode.Softlight
+    val start = Offset(if (sun.dx >= 0f) 0f else w, 0f)
+    val end = Offset(if (sun.dx >= 0f) w else 0f, h)
+    val stops = arrayOf(
+        0f to tint.copy(alpha = 0.15f),
+        0.55f to Color.Transparent,
+        1f to biome.shadow.copy(alpha = 0.16f)
     )
+    drawRect(Brush.linearGradient(*stops, start = start, end = end), blendMode = BlendMode.Softlight)
 }
 
 private fun DrawScope.drawSparkleDots(t: Float, color: Color, count: Int, yStart: Float, ySpan: Float) {

@@ -59,10 +59,14 @@ fun pondGroundFor(
     alternateGround: Boolean
 ): PondGround = when {
     weather == WeatherCondition.Snow -> PondGround.WinterSnow
+
     dayPart == DayPart.Night -> if (alternateGround) PondGround.NightGlade else PondGround.NightPond
+
     dayPart == DayPart.Evening -> eveningGround(season, alternateGround)
+
     dayPart == DayPart.Morning && !alternateGround && season != PondSeason.Winter && daySeed % DAWN_SEED_PERIOD == 0 ->
         PondGround.DawnPond
+
     else -> seasonalDayGround(season, daySeed, alternateGround)
 }
 
@@ -71,12 +75,15 @@ private fun eveningGround(season: PondSeason, alternateGround: Boolean): PondGro
 
 private fun seasonalDayGround(season: PondSeason, daySeed: Int, alternateGround: Boolean): PondGround = when (season) {
     PondSeason.Winter -> PondGround.WinterSnow
+
     PondSeason.Spring -> when {
         alternateGround -> PondGround.SpringGlade
         daySeed % 2 == 0 -> PondGround.SakuraPond
         else -> PondGround.SpringPond
     }
+
     PondSeason.Summer -> if (alternateGround) PondGround.SummerGlade else PondGround.SummerPond
+
     PondSeason.Autumn -> if (alternateGround) PondGround.AutumnGlade else PondGround.AutumnSunset
 }
 

@@ -117,6 +117,4 @@ private fun DrawScope.drawPondWind(t: Float, unit: Float, season: BiomeSeason) {
     }
 }
 
-internal fun hash01(seed: Int): Float = (((seed * 1103515245 + 12345) ushr 16) and 0x7fff) / 32768f
-
 internal fun wrap01(value: Float): Float = ((value % 1f) + 1f) % 1f

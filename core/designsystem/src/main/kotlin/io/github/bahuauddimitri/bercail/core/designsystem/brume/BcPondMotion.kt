@@ -61,17 +61,20 @@ internal fun duckPoseAt(frame: PondFrame, baseDeg: Float, isSleep: Boolean, spri
             val b = sin(t * 1.55f)
             CompanionPose(sprites.duckSleep, SpriteMotion(baseDeg, 1f + b * 0.018f, 1f - b * 0.014f))
         }
+
         paddle >= 0f -> {
             val motion = when {
                 paddle < 0.16f -> {
                     val s = sin(paddle / 0.16f * PI).toFloat()
                     SpriteMotion(rot - s * 3.5f, 1f - s * 0.025f, 1f + s * 0.025f)
                 }
+
                 paddle < 0.82f -> {
                     val p = (paddle - 0.16f) / 0.66f
                     val imp = sin(p * PI).toFloat()
                     SpriteMotion(rot + sin(p * 2.0 * PI).toFloat() * 5.8f, 1f + imp * 0.055f, 1f - imp * 0.044f)
                 }
+
                 else -> {
                     val s = sin((paddle - 0.82f) / 0.18f * PI).toFloat()
                     SpriteMotion(rot, 1f - s * 0.018f, 1f + s * 0.016f)
@@ -79,6 +82,7 @@ internal fun duckPoseAt(frame: PondFrame, baseDeg: Float, isSleep: Boolean, spri
             }
             CompanionPose(sprites.duckPaddle, motion, splashProgress = paddle)
         }
+
         else -> {
             val b = sin(t * 1.85f)
             val bmp = if (cyclePos in 2.8f..3.6f) sprites.duckAwake else sprites.duckIdle
@@ -109,18 +113,21 @@ internal fun frogPoseAt(
             val b = sin(t * 1.45f + 0.9f)
             CompanionPose(sprites.frogSleep, SpriteMotion(baseDeg, 1f + b * 0.018f, 1f - b * 0.014f))
         }
+
         wave >= 0f -> {
             val motion = when {
                 wave < 0.18f -> {
                     val s = sin(wave / 0.18f * PI).toFloat()
                     SpriteMotion(rot - s * 3f, 1f + s * 0.065f, 1f - s * 0.075f, -s * widthPx * 0.004f)
                 }
+
                 wave < 0.78f -> {
                     val p = (wave - 0.18f) / 0.60f
                     val arc = 4f * p * (1f - p)
                     val sy = 1f + arc * 0.072f
                     SpriteMotion(rot + sin(p * PI).toFloat() * 6f, 1f - arc * 0.045f, sy, arc * widthPx * 0.028f)
                 }
+
                 else -> {
                     val s = sin((wave - 0.78f) / 0.22f * PI).toFloat()
                     SpriteMotion(rot, 1f + s * 0.055f, 1f - s * 0.055f)
@@ -128,6 +135,7 @@ internal fun frogPoseAt(
             }
             CompanionPose(sprites.frogWave, motion)
         }
+
         else -> {
             val b = sin(t * 2.1f + 0.6f)
             val blink = cyclePos in 2.00f..2.28f || cyclePos in 5.50f..5.72f

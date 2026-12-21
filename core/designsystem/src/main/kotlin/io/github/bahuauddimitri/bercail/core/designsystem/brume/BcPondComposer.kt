@@ -159,7 +159,9 @@ private class CompositionBuilder(
                 else -> MicroKind.Pebble
             }
         }
+
         biome.isSnow -> MicroKind.Crystal
+
         else -> if (rng.bool(0.55f)) MicroKind.Petal else MicroKind.Speck
     }
 

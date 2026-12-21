@@ -160,4 +160,4 @@ private fun snowCapHeightAt(normX: Float, unit: Float): Float {
     return (1.8f + 0.85f * sin(normX * 15f) + 0.45f * cos(normX * 26f + 1.1f)) * unit * taper
 }
 
-private fun hash01(seed: Int): Float = (((seed * 1103515245 + 12345) ushr 16) and 0x7fff) / 32768f
+internal fun hash01(seed: Int): Float = (((seed * 1103515245 + 12345) ushr 16) and 0x7fff) / 32768f
