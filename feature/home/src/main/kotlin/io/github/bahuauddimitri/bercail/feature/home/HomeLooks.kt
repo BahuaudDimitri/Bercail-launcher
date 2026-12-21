@@ -94,15 +94,21 @@ internal val DayPart.moment: BcMoment
 internal val HomeUiState.underSheet: Boolean
     get() = (drawerExpanded && page == HomePage.Home) || dayOpen || listenOpen || talk != null
 
-/** Maps the domain pond ground to its design system palette and weather effects. */
+/** Maps the domain pond ground to its design system biome palette and effects. */
 internal val PondGround.look: BcPondGround
     get() = when (this) {
-        PondGround.WaterDay -> BcPondGround.WaterDay
-        PondGround.GrassClear -> BcPondGround.GrassClear
-        PondGround.RainWater -> BcPondGround.RainWater
-        PondGround.WindGrass -> BcPondGround.WindGrass
-        PondGround.SnowDusk -> BcPondGround.SnowDusk
+        PondGround.SpringPond -> BcPondGround.SpringPond
+        PondGround.SpringGlade -> BcPondGround.SpringGlade
+        PondGround.SakuraPond -> BcPondGround.SakuraPond
+        PondGround.DawnPond -> BcPondGround.DawnPond
+        PondGround.SummerPond -> BcPondGround.SummerPond
+        PondGround.SummerGlade -> BcPondGround.SummerGlade
+        PondGround.AutumnSunset -> BcPondGround.AutumnSunset
+        PondGround.AutumnGlade -> BcPondGround.AutumnGlade
+        PondGround.TwilightPond -> BcPondGround.TwilightPond
+        PondGround.WinterSnow -> BcPondGround.WinterSnow
         PondGround.NightPond -> BcPondGround.NightPond
+        PondGround.NightGlade -> BcPondGround.NightGlade
     }
 
 /**
