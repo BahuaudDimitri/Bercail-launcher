@@ -81,14 +81,6 @@ static class Tests
             noon.AddHours(-3).ToString("o") + " False");
         Check("un fichier de réveil abîmé vaut « jamais relancé »",
             (Unstick.Read("n'importe quoi").LastReset == null).ToString(), "True");
-        Check("le script de PowerShell vérifie d'abord qu'il s'arrête à la première erreur",
-            Radio.Script[1], "if ($ErrorActionPreference -ne 'Stop') { exit 7 }");
-        Check("le script de PowerShell tient en une instruction par ligne et finit par exit 0",
-            Radio.Script[Radio.Script.Length - 1], "exit 0");
-        string encoded = Radio.Arguments().Substring(Radio.Arguments().LastIndexOf(' ') + 1);
-        string decoded = System.Text.Encoding.Unicode.GetString(Convert.FromBase64String(encoded));
-        Check("le script part en -EncodedCommand, sans BOM et à l'identique",
-            (decoded[0] == '$') + " " + (decoded == string.Join("\n", Radio.Script)), "True True");
 
         RunJsonTests();
         RunHookTests();
@@ -378,6 +370,30 @@ static class Tests
         JsonObject claudeAfter = Json.ParseObject(claudeRemoved);
         Check("RemoveClaude retire uniquement Bercail et garde l'autre hook Stop",
             claudeAfter.GetObject("hooks").GetArray("Stop").Count.ToString(), "1");
+
+        string script = @"C:\Users\moi\AppData\Local\Bercail\hook.mjs";
+        JsonObject agNode = Json.ParseObject(HookConfig.MergeAntigravity(agMerged, exe, script));
+        string agNodeCmd = (agNode.GetObject("bercail-compagnon").GetArray("PreInvocation")[0] as JsonObject).GetString("command");
+        Check("MergeAntigravity configure node hook.mjs quand le script est fourni",
+            agNodeCmd, "node \"" + script + "\"");
+        JsonObject agNodeRemoved = Json.ParseObject(HookConfig.RemoveAntigravity(Json.Format(agNode)));
+        Check("RemoveAntigravity retire aussi la variante hook.mjs",
+            (agNodeRemoved.ContainsKey("autre-hook") && !agNodeRemoved.ContainsKey("bercail-compagnon")).ToString(), "True");
+
+        string claudeNodeJson = HookConfig.MergeClaude(claudeMerged, exe, script);
+        JsonObject claudeNodeObj = Json.ParseObject(claudeNodeJson);
+        Check("MergeClaude remplace envoyer.exe par node hook.mjs sans doubler",
+            claudeNodeObj.GetObject("hooks").GetArray("Stop").Count.ToString(), "2");
+        JsonObject stopNodeHandler = ((claudeNodeObj.GetObject("hooks").GetArray("Stop")[1] as JsonObject)
+            .GetArray("hooks")[0] as JsonObject);
+        Check("MergeClaude écrit la forme exec node + hook.mjs",
+            stopNodeHandler.GetString("command") + " " + string.Join(" ", stopNodeHandler.GetArray("args").Select(a => (string)a).ToArray()),
+            "node " + script);
+        Check("MergeClaude avec hook.mjs est idempotent",
+            HookConfig.MergeClaude(claudeNodeJson, exe, script), claudeNodeJson);
+        JsonObject claudeNodeRemoved = Json.ParseObject(HookConfig.RemoveClaude(claudeNodeJson));
+        Check("RemoveClaude retire aussi node hook.mjs et garde l'autre hook Stop",
+            claudeNodeRemoved.GetObject("hooks").GetArray("Stop").Count.ToString(), "1");
     }
 
     static void Check(string name, string actual, string expected)

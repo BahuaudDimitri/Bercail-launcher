@@ -140,11 +140,21 @@ static class HookConfig
         return "\"" + exePath + "\" hook";
     }
 
+    public static string NodeHookCommand(string scriptPath)
+    {
+        return "node \"" + scriptPath + "\"";
+    }
+
     /// <summary>Antigravity lance ses hooks par cmd.exe sous Windows : chemin Windows entre guillemets.</summary>
     public static string MergeAntigravity(string existingJson, string exePath)
     {
+        return MergeAntigravity(existingJson, exePath, null);
+    }
+
+    public static string MergeAntigravity(string existingJson, string exePath, string hookScriptPath)
+    {
         JsonObject root = ParseOrEmpty(existingJson);
-        string command = HookCommand(exePath);
+        string command = !string.IsNullOrEmpty(hookScriptPath) ? NodeHookCommand(hookScriptPath) : HookCommand(exePath);
 
         JsonObject entry = new JsonObject();
         entry.Set("PreInvocation", FlatHandlers(command));
@@ -165,6 +175,11 @@ static class HookConfig
 
     public static string MergeClaude(string existingJson, string exePath)
     {
+        return MergeClaude(existingJson, exePath, null);
+    }
+
+    public static string MergeClaude(string existingJson, string exePath, string hookScriptPath)
+    {
         JsonObject root = ParseOrEmpty(existingJson);
         JsonObject hooks = root.GetObject("hooks");
         if (hooks == null)
@@ -174,17 +189,17 @@ static class HookConfig
         }
         StripBercailFromClaudeHooks(hooks);
 
-        AddClaudeEntry(hooks, "UserPromptSubmit", null, exePath);
-        AddClaudeEntry(hooks, "PreToolUse", ClaudeAdapter.AskTool, exePath);
+        AddClaudeEntry(hooks, "UserPromptSubmit", null, exePath, hookScriptPath);
+        AddClaudeEntry(hooks, "PreToolUse", ClaudeAdapter.AskTool, exePath, hookScriptPath);
         // Sans filtre : après chaque outil, la session repasse à « travaille » (permission accordée comprise).
-        AddClaudeEntry(hooks, "PostToolUse", null, exePath);
-        AddClaudeEntry(hooks, "PostToolUseFailure", null, exePath);
-        AddClaudeEntry(hooks, "PermissionRequest", null, exePath);
-        AddClaudeEntry(hooks, "Notification", string.Join("|", ClaudeAdapter.WaitingNotifications), exePath);
-        AddClaudeEntry(hooks, "Stop", null, exePath);
-        AddClaudeEntry(hooks, "StopFailure", null, exePath);
-        AddClaudeEntry(hooks, "Interrupt", null, exePath);
-        AddClaudeEntry(hooks, "SessionEnd", null, exePath);
+        AddClaudeEntry(hooks, "PostToolUse", null, exePath, hookScriptPath);
+        AddClaudeEntry(hooks, "PostToolUseFailure", null, exePath, hookScriptPath);
+        AddClaudeEntry(hooks, "PermissionRequest", null, exePath, hookScriptPath);
+        AddClaudeEntry(hooks, "Notification", string.Join("|", ClaudeAdapter.WaitingNotifications), exePath, hookScriptPath);
+        AddClaudeEntry(hooks, "Stop", null, exePath, hookScriptPath);
+        AddClaudeEntry(hooks, "StopFailure", null, exePath, hookScriptPath);
+        AddClaudeEntry(hooks, "Interrupt", null, exePath, hookScriptPath);
+        AddClaudeEntry(hooks, "SessionEnd", null, exePath, hookScriptPath);
 
         return Json.Format(root) + "\n";
     }
@@ -235,22 +250,30 @@ static class HookConfig
     }
 
     /// <summary>
-    /// Forme « exec » de Claude Code (command + args, sans shell) : marche avec ou sans Git Bash. Avec PowerShell,
-    /// la forme texte "C:/…/envoyer.exe" hook serait une erreur de syntaxe et le hook mourrait sans bruit.
+    /// Forme « exec » de Claude Code (command + args, sans shell) : utilise node hook.mjs quand Node est là,
+    /// sinon envoyer.exe hook en repli.
     /// </summary>
-    static JsonObject ClaudeHandler(string exePath)
+    static JsonObject ClaudeHandler(string exePath, string hookScriptPath)
     {
         JsonObject handler = new JsonObject();
         handler.Set("type", "command");
-        handler.Set("command", exePath);
         List<object> args = new List<object>();
-        args.Add("hook");
+        if (!string.IsNullOrEmpty(hookScriptPath))
+        {
+            handler.Set("command", "node");
+            args.Add(hookScriptPath);
+        }
+        else
+        {
+            handler.Set("command", exePath);
+            args.Add("hook");
+        }
         handler.Set("args", args);
         handler.Set("timeout", HookTimeoutSeconds);
         return handler;
     }
 
-    static void AddClaudeEntry(JsonObject hooks, string eventName, string matcher, string exePath)
+    static void AddClaudeEntry(JsonObject hooks, string eventName, string matcher, string exePath, string hookScriptPath)
     {
         List<object> eventList = hooks.GetArray(eventName);
         if (eventList == null)
@@ -261,7 +284,7 @@ static class HookConfig
         JsonObject group = new JsonObject();
         if (!string.IsNullOrEmpty(matcher)) group.Set("matcher", matcher);
         List<object> handlers = new List<object>();
-        handlers.Add(ClaudeHandler(exePath));
+        handlers.Add(ClaudeHandler(exePath, hookScriptPath));
         group.Set("hooks", handlers);
         eventList.Add(group);
     }
@@ -290,16 +313,30 @@ static class HookConfig
         foreach (string key in emptyEvents) hooks.Remove(key);
     }
 
-    /// <summary>Reconnaît la forme exec (args ["hook"]) comme l'ancienne forme texte ("…envoyer.exe" hook).</summary>
+    /// <summary>Reconnaît les hooks Bercail : node hook.mjs, forme exec (args ["hook"]) et ancienne forme texte.</summary>
     static bool IsBercailHandler(JsonObject handler)
     {
         if (handler == null) return false;
         string command = handler.GetString("command");
-        if (string.IsNullOrEmpty(command) || command.IndexOf("envoyer.exe", StringComparison.OrdinalIgnoreCase) < 0)
-            return false;
-        if (command.IndexOf("hook", StringComparison.OrdinalIgnoreCase) >= 0) return true;
         List<object> args = handler.GetArray("args");
-        return args != null && args.Contains("hook");
+        if (!string.IsNullOrEmpty(command))
+        {
+            if (command.IndexOf("hook.mjs", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (command.IndexOf("envoyer.exe", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (command.IndexOf("hook", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                if (args != null && args.Contains("hook")) return true;
+            }
+        }
+        if (args != null)
+        {
+            foreach (object arg in args)
+            {
+                string s = arg as string;
+                if (!string.IsNullOrEmpty(s) && s.IndexOf("hook.mjs", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+        }
+        return false;
     }
 }
 
@@ -368,6 +405,15 @@ static class Installer
             Console.WriteLine("Copié : " + targetExe);
         }
 
+        string sourceHookScript = Path.Combine(Path.GetDirectoryName(currentExe), "hook.mjs");
+        string targetHookScript = Path.GetFullPath(Path.Combine(targetDir, "hook.mjs"));
+        if (File.Exists(sourceHookScript) && !string.Equals(sourceHookScript, targetHookScript, StringComparison.OrdinalIgnoreCase))
+        {
+            RetryFileOp(() => File.Copy(sourceHookScript, targetHookScript, true));
+            Console.WriteLine("Copié : " + targetHookScript);
+        }
+        string hookScriptForConfig = File.Exists(targetHookScript) && HasNode() ? targetHookScript : null;
+
         string addressFile = Path.Combine(targetDir, Program.AddressFile);
         ulong address = ResolveAddress(addressArg, addressFile);
         string formatted = PairedBluetooth.FormatAddress(address);
@@ -386,21 +432,44 @@ static class Installer
         if (wantAntigravity)
         {
             string path = AntigravityHooksPath();
-            UpdateJsonFile(path, existing => HookConfig.MergeAntigravity(existing, targetExe));
+            UpdateJsonFile(path, existing => HookConfig.MergeAntigravity(existing, targetExe, hookScriptForConfig));
             Console.WriteLine("Hooks Antigravity mis à jour : " + path);
         }
 
         if (wantClaude)
         {
             string path = ClaudeSettingsPath();
-            UpdateJsonFile(path, existing => HookConfig.MergeClaude(existing, targetExe));
+            UpdateJsonFile(path, existing => HookConfig.MergeClaude(existing, targetExe, hookScriptForConfig));
             Console.WriteLine("Hooks Claude Code mis à jour : " + path);
+        }
+
+        if (hookScriptForConfig != null)
+        {
+            Console.WriteLine("Mode hooks : node hook.mjs (zéro exécution d'envoyer.exe par hook ; lance automatiquement le relais au premier hook s'il est absent).");
         }
 
         if (!skipTest) SendTestPing(address);
 
         Console.WriteLine("Installation terminée.");
         return 0;
+    }
+
+    static bool HasNode()
+    {
+        string pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrEmpty(pathEnv)) return false;
+        foreach (string dir in pathEnv.Split(';'))
+        {
+            if (string.IsNullOrWhiteSpace(dir)) continue;
+            try
+            {
+                if (File.Exists(Path.Combine(dir.Trim().Trim('"'), "node.exe"))) return true;
+            }
+            catch
+            {
+            }
+        }
+        return false;
     }
 
     public static int RunUninstall(string[] args)
@@ -441,6 +510,19 @@ static class Installer
                 RetryFileOp(() => File.Delete(targetExe));
                 Console.WriteLine("Supprimé : " + targetExe);
             }
+        }
+
+        string targetHookScript = Path.GetFullPath(Path.Combine(targetDir, "hook.mjs"));
+        if (File.Exists(targetHookScript))
+        {
+            RetryFileOp(() => File.Delete(targetHookScript));
+            Console.WriteLine("Supprimé : " + targetHookScript);
+        }
+
+        string cooldownFile = Path.GetFullPath(Path.Combine(targetDir, "compagnon.relais.ts"));
+        if (File.Exists(cooldownFile))
+        {
+            RetryFileOp(() => File.Delete(cooldownFile));
         }
 
         Console.WriteLine("Désinstallation terminée.");

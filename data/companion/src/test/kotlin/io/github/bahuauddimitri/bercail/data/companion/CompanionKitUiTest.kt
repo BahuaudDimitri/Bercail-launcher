@@ -41,6 +41,7 @@ class CompanionKitUiTest {
             "Hook.cs",
             "Install.cs",
             "Tests.cs",
+            "hook.mjs",
             "construire.bat",
             "installer.bat",
             "README.md"
