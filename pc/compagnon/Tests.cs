@@ -170,7 +170,42 @@ static class Tests
             "\"workspacePaths\":[\"C:\\\\ws\\\\mon-app\"],\"cwd\":\"C:\\\\ws\\\\mon-app\",\"modelName\":\"gemini\"," +
             "\"lastUserInput\":\"secret\",\"invocationNum\":2,\"initialNumSteps\":0}");
         Check("Antigravity : un sous-agent compte pour la session de son parent",
-            agChild.Id, Contract.IdOf("conv-1"));
+            agChild.Id + " " + agChild.State + " " + agChild.IsSubagent + " " + agChild.ToPipeLine().EndsWith("\tsub"),
+            Contract.IdOf("conv-1") + " work True True");
+
+        HookMessage agNotIdle = Hook.Translate(
+            "{\"hookEventName\":\"Stop\",\"conversationId\":\"conv-1\",\"rootConversationId\":\"conv-1\"," +
+            "\"terminationReason\":\"NO_TOOL_CALL\",\"fullyIdle\":false}");
+        Check("Antigravity Stop avec fullyIdle=false reste work",
+            agNotIdle.State, "work");
+
+        HookMessage agCanceledNotIdle = Hook.Translate(
+            "{\"hookEventName\":\"Stop\",\"conversationId\":\"conv-1\",\"rootConversationId\":\"conv-1\"," +
+            "\"terminationReason\":\"USER_CANCELED\",\"fullyIdle\":false}");
+        Check("Antigravity Stop annulé avec fullyIdle=false donne done",
+            agCanceledNotIdle.State, "done");
+
+        Check("Antigravity Stop d'un sous-agent (fullyIdle=true) est ignoré",
+            (Hook.Translate("{\"hookEventName\":\"Stop\",\"conversationId\":\"enfant-7\",\"rootConversationId\":\"conv-1\"," +
+                "\"terminationReason\":\"NO_TOOL_CALL\",\"fullyIdle\":true}") == null).ToString(),
+            "True");
+
+        Check("Antigravity Stop d'un sous-agent en erreur est ignoré",
+            (Hook.Translate("{\"hookEventName\":\"Stop\",\"conversationId\":\"enfant-7\",\"rootConversationId\":\"conv-1\"," +
+                "\"terminationReason\":\"ERROR\",\"error\":\"boom\"}") == null).ToString(),
+            "True");
+
+        List<string> traceLines = new List<string>();
+        Hook.Translate(
+            "{\"hookEventName\":\"Stop\",\"conversationId\":\"enfant-7\",\"rootConversationId\":\"conv-1\"," +
+            "\"cwd\":\"C:\\\\secret-path\\\\proj\",\"lastUserInput\":\"TOP_SECRET_PROMPT\"," +
+            "\"terminationReason\":\"NO_TOOL_CALL\",\"fullyIdle\":false}", null, traceLines.Add);
+        string traceLine = traceLines.Count > 0 ? traceLines[0] : "";
+        Check("la trace contient les métadonnées sans valeur sensible ni chemin",
+            (traceLine.Contains("event=Stop") && traceLine.Contains("sub=1") && traceLine.Contains("idle=false") &&
+                traceLine.Contains("keys=") && !traceLine.Contains("TOP_SECRET_PROMPT") &&
+                !traceLine.Contains("secret-path")).ToString(),
+            "True");
 
         Check("Claude UserPromptSubmit donne work",
             Hook.Translate("{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"s1\",\"cwd\":\"D:\\\\code\\\\bercail\"}").ToContractLine(),
@@ -236,6 +271,55 @@ static class Tests
             Relay.ShouldSend(work, work, t0, t0.AddSeconds(60)).ToString(), "True");
         Check("le relais envoie tout de suite un changement d'état",
             Relay.ShouldSend(done, work, t0, t0.AddSeconds(1)).ToString(), "True");
+
+        // Activité de sous-agent : crée ou rafraîchit work, sans jamais écraser wait/done/fail du parent.
+        List<Entry> subCreated = Sessions.Update(new List<Entry>(), "0000000a", "antigravity", "work", t0, true);
+        Check("un sous-agent ouvre work si la session est absente",
+            Names(subCreated), "antigravity work");
+        List<Entry> subRefreshed = Sessions.Update(subCreated, "0000000a", "antigravity", "work", t0.AddMinutes(5), true);
+        Check("un sous-agent rafraîchit work et son horodatage",
+            subRefreshed[0].State + " " + (subRefreshed[0].UpdatedUtc == t0.AddMinutes(5)), "work True");
+        foreach (string protectedState in new[] { "wait", "done", "fail" })
+        {
+            List<Entry> parent = Sessions.Update(new List<Entry>(), "0000000a", "Bercail-launcher", protectedState, t0, false);
+            List<Entry> afterSub = Sessions.Update(parent, "0000000a", "antigravity", "work", t0.AddMinutes(1), true);
+            Check("un sous-agent n'écrase pas l'état parent " + protectedState,
+                Names(afterSub), "Bercail-launcher " + protectedState);
+        }
+
+        // Conservation du vrai nom de projet face à un repli générique.
+        List<Entry> named = Sessions.Update(new List<Entry>(), "0000000a", "Bercail-launcher", "work", t0, false);
+        List<Entry> keptName = Sessions.Update(named, "0000000a", "antigravity", "done", t0.AddMinutes(1), false);
+        Check("un nom générique antigravity ne remplace pas le nom du dossier",
+            Names(keptName), "Bercail-launcher done");
+        List<Entry> claudeNamed = Sessions.Update(new List<Entry>(), "0000000b", "mon-api", "work", t0, false);
+        List<Entry> claudeKept = Sessions.Update(claudeNamed, "0000000b", "claude", "wait", t0.AddMinutes(1), false);
+        Check("un nom générique claude ne remplace pas le nom du dossier",
+            Names(claudeKept), "mon-api wait");
+
+        // Expiration (TTL) et persistance des horodatages.
+        List<Entry> ttlList = new List<Entry>
+        {
+            new Entry("00000001", "w29", "work", t0.AddMinutes(-29)),
+            new Entry("00000002", "w30", "work", t0.AddMinutes(-30)),
+            new Entry("00000003", "a119", "wait", t0.AddMinutes(-119)),
+            new Entry("00000004", "a120", "wait", t0.AddMinutes(-120)),
+            new Entry("00000005", "d119", "done", t0.AddMinutes(-119)),
+            new Entry("00000006", "d120", "done", t0.AddMinutes(-120)),
+            new Entry("00000007", "f119", "fail", t0.AddMinutes(-119)),
+            new Entry("00000008", "f120", "fail", t0.AddMinutes(-120))
+        };
+        Check("Prune retire work >= 30 min et wait/done/fail >= 2 h",
+            Names(Sessions.Prune(ttlList, t0)), "w29 work,a119 wait,d119 done,f119 fail");
+
+        List<Entry> savedWithTs = new List<Entry> { new Entry("0000000a", "site", "wait", t0) };
+        List<Entry> loadedWithTs = Sessions.Read(Sessions.Write(savedWithTs));
+        Check("Write/Read conserve l'horodatage Unix",
+            loadedWithTs[0].Name + " " + loadedWithTs[0].State + " " + (loadedWithTs[0].UpdatedUtc == t0),
+            "site wait True");
+        List<Entry> loadedLegacy = Sessions.Read("0000000a\tlegacy\tdone\n");
+        Check("Read lit encore l'ancien format à 3 colonnes",
+            Names(loadedLegacy), "legacy done");
     }
 
     static void RunInstallTests()

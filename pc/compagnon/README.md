@@ -36,6 +36,7 @@ Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth 
 | `envoyer.exe appareils` | Liste les appareils Bluetooth déjà appairés sur Windows (sans scan radio) |
 | `envoyer.exe relais [--stop]` | Garde la connexion ouverte pour les hooks via un tube nommé local (démarré automatiquement) |
 | `envoyer.exe hook` | Lit un événement de hook (Antigravity ou Claude Code) sur `stdin`, le transmet au relais et répond `{}` |
+| `envoyer.exe trace [on|off]` | Active ou coupe la trace locale `compagnon.trace.txt` (métadonnées uniquement, aucun prompt ni chemin) |
 | `envoyer.exe --test` | Les tests du contrat, du réveil Bluetooth, des hooks et de l'installation |
 
 Avec la connexion gardée ouverte (`envoyer.exe` seul, `demo` ou `relais`), verrouiller la session Windows (Win + L) met le
@@ -55,10 +56,13 @@ reste ici, dans `Hook.cs` : un adaptateur par outil, avec sa table événement �
 | Outil | work | wait | done | fail | off |
 |---|---|---|---|---|---|
 | Claude Code | `UserPromptSubmit`, `PreToolUse`, `PostToolUse` (tous outils), `PostToolUseFailure` | `PreToolUse` AskUserQuestion, `PermissionRequest`, `Notification` elicitation | `Stop`, `Interrupt` (Échap) | `StopFailure` | `SessionEnd` |
-| Antigravity | `PreInvocation`, `PreToolUse`, `PostToolUse` ask_question | `PreToolUse` ask_question | `Stop` (annulé compris) | `Stop` en erreur ou à court de budget | |
+| Antigravity | `PreInvocation`, `PreToolUse`, `PostToolUse` ask_question, `Stop` avec `fullyIdle: false` | `PreToolUse` ask_question | `Stop` avec `fullyIdle: true` (annulé compris) | `Stop` parent en erreur ou à court de budget | |
 
 Antigravity n'a pas d'événement de permission : quand il attend ton feu vert, le visage reste « travaille ». Ses
-sous-agents comptent pour la session de leur parent (`rootConversationId`).
+sous-agents comptent pour la session de leur parent (`rootConversationId`) : leur `Stop` est ignoré (le parent se
+réveille et décide), et leur `PreInvocation` rafraîchit « travaille » sans jamais écraser « t'attend », « a fini » ou
+« a échoué ». Les sessions expirent automatiquement dans le relais (30 min pour `work`, 2 h pour `wait`/`done`/`fail`),
+et un nom générique (`antigravity` / `claude`) n'écrase jamais un vrai nom de dossier déjà connu.
 
 Un événement qu'aucune table ne connaît ne change rien et s'écrit dans `compagnon.inconnus.txt`, à côté du `.exe` :
 l'outil et le nom de l'événement, ou les seules clés du JSON pour un outil inconnu, jamais une valeur. C'est le

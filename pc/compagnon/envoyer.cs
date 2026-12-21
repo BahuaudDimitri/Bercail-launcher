@@ -74,55 +74,122 @@ static class Contract
     }
 }
 
-/// <summary>Une session ouverte : son id (début du SHA-256), le nom de son dossier, son état.</summary>
+/// <summary>Une session ouverte : son id (début du SHA-256), le nom de son dossier, son état et sa dernière activité.</summary>
 sealed class Entry
 {
     public readonly string Id;
     public readonly string Name;
     public readonly string State;
+    public readonly DateTime UpdatedUtc;
 
     public Entry(string id, string name, string state)
+        : this(id, name, state, DateTime.UtcNow)
+    {
+    }
+
+    public Entry(string id, string name, string state, DateTime updatedUtc)
     {
         Id = id;
         Name = name;
         State = state;
+        UpdatedUtc = updatedUtc.Kind == DateTimeKind.Utc ? updatedUtc : updatedUtc.ToUniversalTime();
     }
 }
 
 /// <summary>
 /// La liste des sessions ouvertes, tenue par le PC : une session qui change passe en tête, « off » la retire, six
-/// au plus. Elle se garde dans un fichier, une session par ligne (id, nom, état séparés par des tabulations).
+/// au plus. Elle se garde dans un fichier, une session par ligne (id, nom, état, horodatage Unix séparés par des tabulations).
 /// </summary>
 static class Sessions
 {
+    static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    public static readonly TimeSpan WorkTtl = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan IdleTtl = TimeSpan.FromHours(2);
+
     public static List<Entry> Update(IList<Entry> sessions, string id, string name, string state)
     {
+        return Update(sessions, id, name, state, DateTime.UtcNow, false);
+    }
+
+    public static List<Entry> Update(IList<Entry> sessions, string id, string name, string state, DateTime nowUtc, bool subagentActivity)
+    {
+        Entry existing = null;
+        foreach (Entry entry in sessions)
+        {
+            if (entry.Id == id)
+            {
+                existing = entry;
+                break;
+            }
+        }
+
+        // Un signal de sous-agent rafraîchit « work » (ou l'ouvre s'il n'existe pas), sans jamais écraser wait/done/fail du parent.
+        if (subagentActivity && existing != null && existing.State != "work")
+            return new List<Entry>(sessions);
+
+        string chosenName = name;
+        if (existing != null && !IsFallbackName(existing.Name) && IsFallbackName(name))
+            chosenName = existing.Name;
+
         List<Entry> next = new List<Entry>();
-        if (state != "off") next.Add(new Entry(id, name, state));
+        if (state != "off") next.Add(new Entry(id, chosenName, state, nowUtc));
         foreach (Entry entry in sessions)
             if (entry.Id != id && next.Count < Contract.MaxSessions) next.Add(entry);
         return next;
+    }
+
+    public static List<Entry> Prune(IList<Entry> sessions, DateTime nowUtc)
+    {
+        List<Entry> kept = new List<Entry>();
+        foreach (Entry entry in sessions)
+        {
+            TimeSpan limit = entry.State == "work" ? WorkTtl : IdleTtl;
+            if ((nowUtc - entry.UpdatedUtc) < limit) kept.Add(entry);
+        }
+        return kept;
     }
 
     public static string Write(IList<Entry> sessions)
     {
         StringBuilder text = new StringBuilder();
         foreach (Entry entry in sessions)
-            text.Append(entry.Id).Append('\t').Append(entry.Name.Replace('\t', ' ').Replace('\n', ' ')).Append('\t').Append(entry.State).Append('\n');
+        {
+            long unixSeconds = (long)(entry.UpdatedUtc - Epoch).TotalSeconds;
+            if (unixSeconds < 0) unixSeconds = 0;
+            text.Append(entry.Id).Append('\t')
+                .Append(entry.Name.Replace('\t', ' ').Replace('\n', ' ')).Append('\t')
+                .Append(entry.State).Append('\t')
+                .Append(unixSeconds).Append('\n');
+        }
         return text.ToString();
     }
 
-    /// <summary>Une ligne abîmée est sautée : au pire, une session disparaît jusqu'à son prochain état.</summary>
+    /// <summary>Une ligne abîmée est sautée ; l'ancien format à 3 colonnes reste lu.</summary>
     public static List<Entry> Read(string text)
     {
         List<Entry> sessions = new List<Entry>();
+        DateTime now = DateTime.UtcNow;
         foreach (string line in text.Split('\n'))
         {
             string[] parts = line.TrimEnd('\r').Split('\t');
-            if (parts.Length == 3 && parts[0].Length == 8 && Contract.IsState(parts[2]) && parts[2] != "off")
-                sessions.Add(new Entry(parts[0], parts[1], parts[2]));
+            if ((parts.Length != 3 && parts.Length != 4) || parts[0].Length != 8 || !Contract.IsState(parts[2]) || parts[2] == "off")
+                continue;
+            DateTime updated = now;
+            if (parts.Length == 4)
+            {
+                long unixSeconds;
+                if (!long.TryParse(parts[3], out unixSeconds) || unixSeconds < 0 || unixSeconds > 4102444800L)
+                    continue;
+                updated = Epoch.AddSeconds(unixSeconds);
+            }
+            sessions.Add(new Entry(parts[0], parts[1], parts[2], updated));
         }
         return sessions;
+    }
+
+    static bool IsFallbackName(string name)
+    {
+        return string.IsNullOrWhiteSpace(name) || name == "antigravity" || name == "claude";
     }
 }
 
@@ -521,7 +588,12 @@ static class Relay
             {
                 lock (Gate)
                 {
-                    sessions = Program.Stored();
+                    List<Entry> stored = Program.Stored();
+                    sessions = Sessions.Prune(stored, DateTime.UtcNow);
+                    if (sessions.Count != stored.Count)
+                    {
+                        try { Program.Store(sessions); } catch { }
+                    }
                 }
                 ServePipe();
             }
@@ -541,12 +613,12 @@ static class Relay
 
     public static void EnsureRunningAndSend(string line)
     {
-        if (TrySendToPipe(line, 120)) return;
+        if (TrySendToPipe(line, 400)) return;
         StartDetached();
         for (int i = 0; i < 8; i++)
         {
             Thread.Sleep(60);
-            if (TrySendToPipe(line, 120)) return;
+            if (TrySendToPipe(line, 400)) return;
         }
     }
 
@@ -649,9 +721,24 @@ static class Relay
         }
     }
 
+    static string ReadPipeLine(Stream stream)
+    {
+        const int maxBytes = 4096;
+        using (MemoryStream buffer = new MemoryStream())
+        {
+            while (buffer.Length < maxBytes)
+            {
+                int b = stream.ReadByte();
+                if (b < 0 || b == '\n') break;
+                if (b == '\r') continue;
+                buffer.WriteByte((byte)b);
+            }
+            return new UTF8Encoding(false).GetString(buffer.ToArray());
+        }
+    }
+
     static void ServePipe()
     {
-        Encoding utf8 = new UTF8Encoding(false);
         string pipeName = PipeName();
         while (true)
         {
@@ -663,46 +750,71 @@ static class Relay
             {
                 using (NamedPipeServerStream server = new NamedPipeServerStream(pipeName, PipeDirection.In, 4))
                 {
-                    server.WaitForConnection();
-                    using (StreamReader reader = new StreamReader(server, utf8))
+                    while (true)
                     {
-                        string line = reader.ReadLine();
-                        if (string.IsNullOrWhiteSpace(line)) continue;
-                        if (line == StopCommand)
-                        {
-                            lock (Gate)
-                            {
-                                stopping = true;
-                            }
-                            Signal.Set();
-                            return;
-                        }
-                        if (line == ClearCommand)
-                        {
-                            lock (Gate)
-                            {
-                                sessions = new List<Entry>();
-                                try { Program.Store(sessions); } catch { }
-                                if (!locked) pendingLine = Contract.Line(sessions);
-                            }
-                            Signal.Set();
-                            continue;
-                        }
-                        string[] parts = line.Split('\t');
-                        if (parts.Length != 3 || parts[0].Length != 8 || !Contract.IsState(parts[2])) continue;
                         lock (Gate)
                         {
-                            sessions = Sessions.Update(sessions, parts[0], parts[1], parts[2]);
-                            try { Program.Store(sessions); } catch { }
-                            if (!locked) pendingLine = Contract.Line(Presence.Shown(sessions, false));
+                            if (stopping) return;
                         }
-                        Signal.Set();
+                        server.WaitForConnection();
+                        try
+                        {
+                            string line = ReadPipeLine(server);
+                            if (string.IsNullOrWhiteSpace(line)) continue;
+                            if (line == StopCommand)
+                            {
+                                lock (Gate)
+                                {
+                                    stopping = true;
+                                }
+                                Signal.Set();
+                                return;
+                            }
+                            if (line == ClearCommand)
+                            {
+                                lock (Gate)
+                                {
+                                    sessions = new List<Entry>();
+                                    try { Program.Store(sessions); } catch { }
+                                    if (!locked) pendingLine = Contract.Line(sessions);
+                                }
+                                Signal.Set();
+                                continue;
+                            }
+                            string[] parts = line.Split('\t');
+                            bool valid = (parts.Length == 3 || (parts.Length == 4 && parts[3] == "sub"))
+                                && parts[0].Length == 8 && Contract.IsState(parts[2]);
+                            if (!valid) continue;
+                            bool subagentActivity = parts.Length == 4 && parts[3] == "sub";
+                            DateTime now = DateTime.UtcNow;
+                            lock (Gate)
+                            {
+                                sessions = Sessions.Update(Sessions.Prune(sessions, now), parts[0], parts[1], parts[2], now, subagentActivity);
+                                try { Program.Store(sessions); } catch { }
+                                if (!locked) pendingLine = Contract.Line(Presence.Shown(sessions, false));
+                            }
+                            Signal.Set();
+                        }
+                        catch
+                        {
+                            // Ignore une connexion cliente interrompue et continue d'écouter.
+                        }
+                        finally
+                        {
+                            try
+                            {
+                                if (server.IsConnected) server.Disconnect();
+                            }
+                            catch
+                            {
+                            }
+                        }
                     }
                 }
             }
             catch
             {
-                // Ignore une connexion cliente interrompue et continue d'écouter.
+                // Recrée le tube si Windows l'a invalidé.
                 Thread.Sleep(50);
             }
         }
@@ -714,6 +826,15 @@ static class Relay
         lock (Gate)
         {
             locked = e.Reason == SessionSwitchReason.SessionLock;
+            if (!locked)
+            {
+                List<Entry> pruned = Sessions.Prune(sessions, DateTime.UtcNow);
+                if (pruned.Count != sessions.Count)
+                {
+                    sessions = pruned;
+                    try { Program.Store(sessions); } catch { }
+                }
+            }
             pendingLine = Contract.Line(Presence.Shown(sessions, locked));
         }
         Signal.Set();
@@ -742,7 +863,29 @@ static class Relay
                 if (shouldStop) return;
                 if (toSend == null)
                 {
-                    Signal.WaitOne();
+                    bool hasSessions;
+                    lock (Gate)
+                    {
+                        hasSessions = sessions.Count > 0;
+                    }
+                    if (!hasSessions)
+                    {
+                        Signal.WaitOne();
+                        continue;
+                    }
+                    if (!Signal.WaitOne(TimeSpan.FromMinutes(5)))
+                    {
+                        lock (Gate)
+                        {
+                            List<Entry> pruned = Sessions.Prune(sessions, DateTime.UtcNow);
+                            if (pruned.Count != sessions.Count)
+                            {
+                                sessions = pruned;
+                                try { Program.Store(sessions); } catch { }
+                                if (!locked) pendingLine = Contract.Line(Presence.Shown(sessions, false));
+                            }
+                        }
+                    }
                     continue;
                 }
                 if (!ShouldSend(toSend, lastSentLine, lastSentUtc, DateTime.UtcNow)) continue;
@@ -806,6 +949,7 @@ static class Relay
     {
         try
         {
+            if (socket.Poll(0, SelectMode.SelectRead) && socket.Available == 0) return false;
             socket.Send(payload);
             return true;
         }
@@ -846,6 +990,7 @@ static class Program
             if (args.Length == 1 && args[0] == "--test") return Tests.Run();
             if (args.Length == 0) return Interactive();
             if (args[0] == "hook") return RunHook();
+            if (args[0] == "trace") return TraceLog.SetEnabled(args.Length < 2 || args[1] != "off");
             if (args[0] == "relais") return Relay.Run(args.Length > 1 && args[1] == "--stop");
             if (args[0] == "appareils") return Installer.RunDevices();
             if (args[0] == "installer") return Installer.RunInstall(args);
@@ -878,6 +1023,7 @@ static class Program
         Console.WriteLine("envoyer.exe appareils                       liste les appareils Bluetooth appairés");
         Console.WriteLine("envoyer.exe relais [--stop]                 garde la connexion ouverte pour les hooks");
         Console.WriteLine("envoyer.exe hook                            lit un événement de hook sur stdin et l'envoie");
+        Console.WriteLine("envoyer.exe trace [on|off]                  active ou coupe la trace locale (métadonnées seules)");
         Console.WriteLine("envoyer.exe --test                          joue les tests du contrat");
         Console.WriteLine("L'adresse Bluetooth du téléphone se met dans " + AddressFile + ", à côté du .exe.");
         return 1;
@@ -892,7 +1038,8 @@ static class Program
             {
                 input = reader.ReadToEnd();
             }
-            HookMessage message = Hook.Translate(input, UnknownLog.Append);
+            Action<string> trace = TraceLog.Enabled() ? (Action<string>)TraceLog.Append : null;
+            HookMessage message = Hook.Translate(input, UnknownLog.Append, trace);
             if (message != null) Relay.EnsureRunningAndSend(message.ToPipeLine());
         }
         catch

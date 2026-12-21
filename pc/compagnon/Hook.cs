@@ -12,12 +12,19 @@ sealed class HookMessage
     public string Id { get; private set; }
     public string Name { get; private set; }
     public string State { get; private set; }
+    public bool IsSubagent { get; private set; }
 
     public HookMessage(string id, string name, string state)
+        : this(id, name, state, false)
+    {
+    }
+
+    public HookMessage(string id, string name, string state, bool isSubagent)
     {
         Id = id;
         Name = name;
         State = state;
+        IsSubagent = isSubagent;
     }
 
     public string ToContractLine()
@@ -27,7 +34,8 @@ sealed class HookMessage
 
     public string ToPipeLine()
     {
-        return Id + "\t" + Name.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ') + "\t" + State;
+        string line = Id + "\t" + Name.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ') + "\t" + State;
+        return IsSubagent ? line + "\tsub" : line;
     }
 }
 
@@ -43,6 +51,7 @@ abstract class AgentAdapter
     public abstract string EventName(JsonObject obj);
     public abstract string SessionId(JsonObject obj);
     public abstract string Folder(JsonObject obj);
+    public virtual bool IsSubagent(JsonObject obj) { return false; }
     protected abstract Dictionary<string, Func<JsonObject, string>> Events { get; }
 
     public bool Knows(string eventName)
@@ -144,6 +153,19 @@ sealed class AntigravityAdapter : AgentAdapter
         return NonEmpty(obj.GetString("cwd")) ?? FirstString(obj.GetArray("workspacePaths"));
     }
 
+    public override bool IsSubagent(JsonObject obj)
+    {
+        return IsSubagentObject(obj);
+    }
+
+    static bool IsSubagentObject(JsonObject obj)
+    {
+        if (NonEmpty(obj.GetString("parentConversationId")) != null) return true;
+        string conv = NonEmpty(obj.GetString("conversationId"));
+        string root = NonEmpty(obj.GetString("rootConversationId"));
+        return root != null && conv != null && !string.Equals(root, conv, StringComparison.Ordinal);
+    }
+
     static string ToolName(JsonObject obj)
     {
         JsonObject toolCall = obj.GetObject("toolCall");
@@ -152,9 +174,14 @@ sealed class AntigravityAdapter : AgentAdapter
 
     static string StopState(JsonObject obj)
     {
+        // Un sous-agent qui finit ou échoue ne ferme jamais la session parente : le parent se réveille et décide.
+        if (IsSubagentObject(obj)) return null;
         string reason = obj.GetString("terminationReason");
         if (!string.IsNullOrEmpty(obj.GetString("error")) || Array.IndexOf(FailureReasons, reason) >= 0) return "fail";
         // Annulé par toi : la session a fini, elle ne disparaît pas.
+        if (reason == "USER_CANCELED") return "done";
+        // Tâche de fond ou sous-agent encore actif : la session travaille toujours.
+        if (obj.GetBool("fullyIdle") == false) return "work";
         return "done";
     }
 
@@ -185,6 +212,11 @@ static class Hook
     /// </summary>
     public static HookMessage Translate(string json, Action<string> unknown)
     {
+        return Translate(json, unknown, null);
+    }
+
+    public static HookMessage Translate(string json, Action<string> unknown, Action<string> trace)
+    {
         if (string.IsNullOrWhiteSpace(json)) return null;
         JsonObject obj;
         try
@@ -194,6 +226,7 @@ static class Hook
         catch (FormatException)
         {
             Report(unknown, "?\tJSON illisible");
+            if (trace != null) Report(trace, "agent=?\tevent=?\tparse=error");
             return null;
         }
 
@@ -201,6 +234,7 @@ static class Hook
         if (adapter == null)
         {
             Report(unknown, "?\tclés : " + string.Join(",", obj.Entries.Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray()));
+            if (trace != null) Report(trace, DescribeForTrace(obj, null, null, null));
             return null;
         }
 
@@ -208,15 +242,63 @@ static class Hook
         if (!adapter.Knows(eventName))
         {
             Report(unknown, adapter.Agent + "\t" + (string.IsNullOrEmpty(eventName) ? "(sans nom)" : eventName));
+            if (trace != null) Report(trace, DescribeForTrace(obj, adapter, eventName, null));
             return null;
         }
 
         string state = adapter.State(obj, eventName);
-        if (state == null) return null;
+        if (state == null)
+        {
+            if (trace != null) Report(trace, DescribeForTrace(obj, adapter, eventName, null));
+            return null;
+        }
 
         string sessionId = adapter.SessionId(obj) ?? adapter.Agent;
         string name = FolderOrDefault(adapter.Folder(obj), adapter.Agent);
-        return new HookMessage(Contract.IdOf(sessionId), name, state);
+        bool subWork = adapter.IsSubagent(obj) && state == "work";
+        HookMessage message = new HookMessage(Contract.IdOf(sessionId), name, state, subWork);
+        if (trace != null) Report(trace, DescribeForTrace(obj, adapter, eventName, message));
+        return message;
+    }
+
+    public static string DescribeForTrace(JsonObject obj, AgentAdapter adapter, string eventName, HookMessage message)
+    {
+        string convRaw = obj.GetString("conversationId") ?? obj.GetString("session_id");
+        JsonObject toolCall = obj.GetObject("toolCall");
+        string tool = toolCall != null ? toolCall.GetString("name") : obj.GetString("tool_name");
+        string reason = obj.GetString("terminationReason") ?? obj.GetString("notification_type");
+        bool? idle = obj.GetBool("fullyIdle");
+        bool? cont = obj.GetBool("continuationActive");
+        List<object> ws = obj.GetArray("workspacePaths");
+        string keys = string.Join(",", obj.Entries.Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray());
+
+        return "agent=" + (adapter != null ? adapter.Agent : "?") +
+            "\tevent=" + DashIfEmpty(eventName) +
+            "\tconv=" + HashOrDash(convRaw) +
+            "\troot=" + HashOrDash(obj.GetString("rootConversationId")) +
+            "\tparent=" + HashOrDash(obj.GetString("parentConversationId")) +
+            "\tagentId=" + HashOrDash(obj.GetString("agent_id")) +
+            "\tsub=" + (adapter != null && adapter.IsSubagent(obj) ? "1" : "0") +
+            "\ttool=" + DashIfEmpty(tool) +
+            "\treason=" + DashIfEmpty(reason) +
+            "\tidle=" + (idle.HasValue ? (idle.Value ? "true" : "false") : "-") +
+            "\tcont=" + (cont.HasValue ? (cont.Value ? "true" : "false") : "-") +
+            "\terr=" + (!string.IsNullOrEmpty(obj.GetString("error")) ? "1" : "0") +
+            "\tcwd=" + (!string.IsNullOrWhiteSpace(obj.GetString("cwd")) ? "1" : "0") +
+            "\tws=" + (ws != null ? ws.Count.ToString() : "0") +
+            "\tfolder=" + (message != null ? message.Name : "-") +
+            "\tout=" + (message != null ? message.State : "null") +
+            "\tkeys=" + keys;
+    }
+
+    static string DashIfEmpty(string value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : value.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
+    }
+
+    static string HashOrDash(string value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? "-" : Contract.IdOf(value);
     }
 
     static void Report(Action<string> unknown, string line)
@@ -229,6 +311,58 @@ static class Hook
         if (string.IsNullOrEmpty(path)) return fallback;
         string folder = Contract.FolderName(path);
         return string.IsNullOrEmpty(folder) ? fallback : folder;
+    }
+}
+
+/// <summary>compagnon.trace.txt à côté du .exe : activé seulement si compagnon.trace existe (métadonnées uniquement).</summary>
+static class TraceLog
+{
+    public const string FlagFileName = "compagnon.trace";
+    public const string FileName = "compagnon.trace.txt";
+    const long MaxBytes = 64 * 1024;
+
+    public static bool Enabled()
+    {
+        try
+        {
+            return File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, FlagFileName));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static void Append(string line)
+    {
+        if (!Enabled()) return;
+        try
+        {
+            string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, FileName);
+            if (File.Exists(file) && new FileInfo(file).Length > MaxBytes) File.Delete(file);
+            File.AppendAllText(file, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "\t" + line + "\r\n",
+                new UTF8Encoding(false));
+        }
+        catch
+        {
+            // La trace ne doit jamais faire échouer un hook.
+        }
+    }
+
+    public static int SetEnabled(bool enable)
+    {
+        string flag = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, FlagFileName);
+        if (enable)
+        {
+            File.WriteAllText(flag, "", new UTF8Encoding(false));
+            Console.WriteLine("Trace activée : " + Path.Combine(AppDomain.CurrentDomain.BaseDirectory, FileName));
+        }
+        else
+        {
+            if (File.Exists(flag)) File.Delete(flag);
+            Console.WriteLine("Trace désactivée.");
+        }
+        return 0;
     }
 }
 
