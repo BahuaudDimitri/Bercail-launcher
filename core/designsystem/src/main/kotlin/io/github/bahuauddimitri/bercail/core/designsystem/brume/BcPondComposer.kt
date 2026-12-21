@@ -95,11 +95,7 @@ private class PondRng(seed: Int) {
     fun angleDeg(): Float = (next() * 360f).toInt().toFloat()
 }
 
-private class CompositionBuilder(
-    private val rng: PondRng,
-    private val biome: PondBiomeSpec,
-    spotIndex: Int
-) {
+private class CompositionBuilder(private val rng: PondRng, private val biome: PondBiomeSpec, spotIndex: Int) {
     val submerged = mutableListOf<PondPlacedProp>()
     val shore = mutableListOf<PondPlacedProp>()
     val mid = mutableListOf<PondPlacedProp>()
@@ -125,10 +121,64 @@ private class CompositionBuilder(
 
     fun tryAddSmall(pool: List<PondPropKey>, x: Float, y: Float, scale: Float, alpha: Float = 0.90f) {
         if (!isClearOfCompanions(x, y)) return
-        val placed = PondPlacedProp(
-            rng.pick(pool), x, y, scale, rng.angleDeg(), rng.bool(), alpha, rng.next() * TWO_PI
+        smallProps += PondPlacedProp(
+            key = rng.pick(pool),
+            cx = x,
+            cy = y,
+            scale = scale,
+            rotDeg = rng.angleDeg(),
+            flipX = rng.bool(),
+            alpha = alpha,
+            phase = rng.next() * TWO_PI
         )
-        smallProps += placed
+    }
+
+    fun addMidAccents(anchor: MidAnchor) {
+        val wantsBlossom = (biome.isWater && anchor.key in MID_WATER && rng.bool(0.75f)) ||
+            (!biome.isWater && !biome.isSnow && rng.bool(0.65f))
+        if (wantsBlossom) {
+            mid += PondPlacedProp(
+                rng.pick(MID_BLOSSOMS),
+                anchor.pt.first + rng.range(-0.018f, 0.036f),
+                anchor.pt.second + rng.range(-0.012f, 0.024f),
+                rng.range(0.15f, 0.03f),
+                rng.angleDeg(),
+                rng.bool(),
+                0.96f,
+                anchor.phase
+            )
+        }
+        findNearbyClear(this, rng, NearbyQuery(anchor.pt, 0.09f, 0.05f, 16))?.let { pt ->
+            tryAddSmall(SMALL_PETALS, pt.first, pt.second, rng.range(0.22f, 0.08f))
+        }
+        val twigSeason = biome.season in setOf(BiomeSeason.Autumn, BiomeSeason.Spring, BiomeSeason.Sakura)
+        if ((!biome.isWater && !biome.isSnow) || twigSeason) {
+            findNearbyClear(this, rng, NearbyQuery(anchor.pt, 0.12f, 0.06f, 16))?.let { pt ->
+                tryAddSmall(SMALL_TWIGS, pt.first, pt.second, rng.range(0.26f, 0.08f), alpha = 0.88f)
+            }
+        }
+    }
+
+    fun addNearCanopies() {
+        val edgeX = if (heavyTopRight) 1.08f else -0.08f
+        canopyNear += PondPlacedProp(
+            key = rng.pick(FG_CANOPIES),
+            cx = edgeX,
+            cy = rng.range(-0.04f, 0.06f),
+            scale = rng.range(0.68f, 0.10f),
+            rotDeg = rng.angleDeg(),
+            flipX = rng.bool(),
+            alpha = 0.94f
+        )
+        canopyNear += PondPlacedProp(
+            key = rng.pick(FG_CANOPIES),
+            cx = edgeX,
+            cy = rng.range(0.28f, 0.16f),
+            scale = rng.range(0.50f, 0.08f),
+            rotDeg = rng.angleDeg(),
+            flipX = rng.bool(),
+            alpha = 0.92f
+        )
     }
 
     fun addMicroCluster(cx: Float, cy: Float, count: Int, radiusNorm: Float) {
@@ -330,10 +380,16 @@ private fun addMidCluster(b: CompositionBuilder, rng: PondRng, biome: PondBiomeS
     val anchor = findClearPoint(b, rng, ClearQuery(0.20f, 0.60f, 0.26f, 0.44f, attempts = 50))
     if (anchor != null) {
         val phase = rng.next() * TWO_PI
-        val placed = PondPlacedProp(
-            primaryKey, anchor.first, anchor.second, primaryScale, rng.angleDeg(), rng.bool(), 0.90f, phase
+        b.mid += PondPlacedProp(
+            primaryKey,
+            anchor.first,
+            anchor.second,
+            primaryScale,
+            rng.angleDeg(),
+            rng.bool(),
+            0.90f,
+            phase
         )
-        b.mid += placed
         addMidCompanion(b, rng, biome, MidAnchor(anchor, primaryKey, phase))
         b.addMicroCluster(anchor.first, anchor.second, 2, 0.10f)
     }
@@ -346,7 +402,14 @@ private fun addMidCluster(b: CompositionBuilder, rng: PondRng, biome: PondBiomeS
     if (secPt != null) {
         val scale = if (secKey == PondPropKey.MidLeafSingle) rng.range(0.22f, 0.06f) else rng.range(0.24f, 0.06f)
         b.mid += PondPlacedProp(
-            secKey, secPt.first, secPt.second, scale, rng.angleDeg(), rng.bool(), 0.85f, rng.next() * TWO_PI
+            secKey,
+            secPt.first,
+            secPt.second,
+            scale,
+            rng.angleDeg(),
+            rng.bool(),
+            0.85f,
+            rng.next() * TWO_PI
         )
         b.addMicroCluster(secPt.first, secPt.second, 2, 0.07f)
     }
@@ -366,68 +429,58 @@ private fun addMidCompanion(b: CompositionBuilder, rng: PondRng, biome: PondBiom
     }
     findNearbyClear(b, rng, NearbyQuery(anchor.pt, 0.09f, 0.042f, 24))?.let { pt ->
         b.mid += PondPlacedProp(
-            compKey, pt.first, pt.second, compScale, rng.angleDeg(), rng.bool(), 0.88f, rng.next() * TWO_PI
-        )
-    }
-    val wantsBlossom = (biome.isWater && anchor.key in MID_WATER && rng.bool(0.75f)) ||
-        (!biome.isWater && !biome.isSnow && rng.bool(0.65f))
-    if (wantsBlossom) {
-        b.mid += PondPlacedProp(
-            rng.pick(MID_BLOSSOMS),
-            anchor.pt.first + rng.range(-0.018f, 0.036f),
-            anchor.pt.second + rng.range(-0.012f, 0.024f),
-            rng.range(0.15f, 0.03f),
+            compKey,
+            pt.first,
+            pt.second,
+            compScale,
             rng.angleDeg(),
             rng.bool(),
-            0.96f,
-            anchor.phase
+            0.88f,
+            rng.next() * TWO_PI
         )
     }
-    findNearbyClear(b, rng, NearbyQuery(anchor.pt, 0.09f, 0.05f, 16))?.let { pt ->
-        b.tryAddSmall(SMALL_PETALS, pt.first, pt.second, rng.range(0.22f, 0.08f))
-    }
-    val wantsTwig = (!biome.isWater && !biome.isSnow) ||
-        biome.season == BiomeSeason.Autumn || biome.season == BiomeSeason.Spring || biome.season == BiomeSeason.Sakura
-    if (wantsTwig) {
-        findNearbyClear(b, rng, NearbyQuery(anchor.pt, 0.12f, 0.06f, 16))?.let { pt ->
-            b.tryAddSmall(SMALL_TWIGS, pt.first, pt.second, rng.range(0.26f, 0.08f), alpha = 0.88f)
-        }
-    }
+    b.addMidAccents(anchor)
 }
 
 private fun addCanopies(b: CompositionBuilder, rng: PondRng) {
     val tr = b.heavyTopRight
     b.canopyMid += PondPlacedProp(
-        rng.pick(FG_CANOPIES),
-        if (tr) rng.range(0.94f, 0.07f) else rng.range(-0.01f, 0.06f),
-        rng.range(-0.02f, 0.05f), rng.range(0.66f, 0.10f), rng.angleDeg(), rng.bool(), 0.97f
+        key = rng.pick(FG_CANOPIES),
+        cx = if (tr) rng.range(0.94f, 0.07f) else rng.range(-0.01f, 0.06f),
+        cy = rng.range(-0.02f, 0.05f),
+        scale = rng.range(0.66f, 0.10f),
+        rotDeg = rng.angleDeg(),
+        flipX = rng.bool(),
+        alpha = 0.97f
     )
     b.canopyMid += PondPlacedProp(
-        PondPropKey.FgBranchCurve,
-        if (tr) rng.range(0.78f, 0.10f) else rng.range(0.10f, 0.10f),
-        rng.range(0.05f, 0.07f), rng.range(0.50f, 0.10f), rng.range(-18f, 36f), tr, 0.96f
+        key = PondPropKey.FgBranchCurve,
+        cx = if (tr) rng.range(0.78f, 0.10f) else rng.range(0.10f, 0.10f),
+        cy = rng.range(0.05f, 0.07f),
+        scale = rng.range(0.50f, 0.10f),
+        rotDeg = rng.range(-18f, 36f),
+        flipX = tr,
+        alpha = 0.96f
     )
     b.canopyMid += PondPlacedProp(
-        if (tr) rng.pick(FG_CANOPIES) else rng.pick(FG_REEDS),
-        if (tr) rng.range(0.98f, 0.07f) else rng.range(-0.03f, 0.07f),
-        rng.range(0.15f, 0.08f),
-        if (tr) rng.range(0.44f, 0.08f) else rng.range(0.34f, 0.08f),
-        if (tr) rng.angleDeg() else rng.range(-20f, 40f), rng.bool(), 0.94f
+        key = if (tr) rng.pick(FG_CANOPIES) else rng.pick(FG_REEDS),
+        cx = if (tr) rng.range(0.98f, 0.07f) else rng.range(-0.03f, 0.07f),
+        cy = rng.range(0.15f, 0.08f),
+        scale = if (tr) rng.range(0.44f, 0.08f) else rng.range(0.34f, 0.08f),
+        rotDeg = if (tr) rng.angleDeg() else rng.range(-20f, 40f),
+        flipX = rng.bool(),
+        alpha = 0.94f
     )
     b.canopyMid += PondPlacedProp(
-        rng.pick(FG_CANOPIES),
-        if (tr) rng.range(-0.04f, 0.05f) else rng.range(0.99f, 0.05f),
-        rng.range(-0.05f, 0.05f), rng.range(0.44f, 0.08f), rng.angleDeg(), rng.bool(), 0.93f
+        key = rng.pick(FG_CANOPIES),
+        cx = if (tr) rng.range(-0.04f, 0.05f) else rng.range(0.99f, 0.05f),
+        cy = rng.range(-0.05f, 0.05f),
+        scale = rng.range(0.44f, 0.08f),
+        rotDeg = rng.angleDeg(),
+        flipX = rng.bool(),
+        alpha = 0.93f
     )
-    val edgeX = if (tr) 1.08f else -0.08f
-    b.canopyNear += PondPlacedProp(
-        rng.pick(FG_CANOPIES),
-        edgeX, rng.range(-0.04f, 0.06f), rng.range(0.68f, 0.10f), rng.angleDeg(), rng.bool(), 0.94f
-    )
-    b.canopyNear += PondPlacedProp(
-        rng.pick(FG_CANOPIES),
-        edgeX, rng.range(0.28f, 0.16f), rng.range(0.50f, 0.08f), rng.angleDeg(), rng.bool(), 0.92f
-    )
+    b.addNearCanopies()
 }
 
 private fun findClearPoint(b: CompositionBuilder, rng: PondRng, query: ClearQuery): Pair<Float, Float>? {

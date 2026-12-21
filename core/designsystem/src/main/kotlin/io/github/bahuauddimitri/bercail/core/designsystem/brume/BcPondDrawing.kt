@@ -31,7 +31,16 @@ internal data class PondFrame(
     val moment: BcMoment,
     val duckTapAt: Float = NO_TAP,
     val frogTapAt: Float = NO_TAP
-)
+) {
+    fun dayWash(): Color {
+        val soft = weather == BcWeather.Rain || weather == BcWeather.Snow
+        return when (moment) {
+            BcMoment.Morning -> Color(0xFFFFCE8A).copy(alpha = if (soft) 0.12f else 0.28f)
+            BcMoment.Evening -> Color(0xFFCDA0FF).copy(alpha = if (soft) 0.14f else 0.28f)
+            BcMoment.Day -> Color(0x14F4FFF0)
+        }
+    }
+}
 
 internal data class PondDrawBundle(
     val composition: PondComposition,
@@ -123,6 +132,8 @@ internal fun DrawScope.drawPond(frame: PondFrame, bundle: PondDrawBundle) {
     drawPondVeils(bundle.rightVeil, extraContrast = biome.isSnow)
 }
 
+private val GLOW_SEASONS = setOf(BiomeSeason.Dawn, BiomeSeason.Sunset, BiomeSeason.Twilight)
+
 private fun DrawScope.drawPondGround(frame: PondFrame, biome: PondBiomeSpec, groundBitmap: ImageBitmap) {
     val w = size.width
     val h = size.height
@@ -132,21 +143,9 @@ private fun DrawScope.drawPondGround(frame: PondFrame, biome: PondBiomeSpec, gro
         dstSize = IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1)),
         filterQuality = FilterQuality.High
     )
-    if (!biome.isNight) {
-        val rainy = frame.weather == BcWeather.Rain || frame.weather == BcWeather.Snow
-        val wash = when (frame.moment) {
-            BcMoment.Morning -> Color(0xFFFFCE8A).copy(alpha = if (rainy) 0.12f else 0.28f)
-            BcMoment.Evening -> Color(0xFFCDA0FF).copy(alpha = if (rainy) 0.14f else 0.28f)
-            BcMoment.Day -> Color(0x14F4FFF0)
-        }
-        drawRect(wash, blendMode = BlendMode.Softlight)
-    }
-    if (frame.weather == BcWeather.Rain && !biome.isNight) {
-        drawRect(Color(0x331C2E3A))
-    }
-    val hasExtraGlow = biome.season == BiomeSeason.Dawn || biome.season == BiomeSeason.Sunset ||
-        biome.season == BiomeSeason.Twilight || (biome.isNight && !biome.isWater)
-    if (hasExtraGlow) {
+    if (!biome.isNight) drawRect(frame.dayWash(), blendMode = BlendMode.Softlight)
+    if (frame.weather == BcWeather.Rain && !biome.isNight) drawRect(Color(0x331C2E3A))
+    if (biome.season in GLOW_SEASONS || (biome.isNight && !biome.isWater)) {
         val g = biome.glow
         drawGlowCircle(g.color, g.alpha * 0.45f, Offset(w * g.cx, h * g.cy), max(w, h) * g.radiusFactor)
     }
@@ -249,7 +248,11 @@ private fun DrawScope.drawPlacedBitmap(bmp: ImageBitmap, item: PondPlacedProp, u
         scale(if (item.flipX) -1f else 1f, 1f, Offset.Zero)
     }) {
         drawImage(
-            bmp, IntOffset(-sw / 2, -sh / 2), IntSize(sw, sh), alpha = item.alpha, filterQuality = FilterQuality.High
+            bmp,
+            IntOffset(-sw / 2, -sh / 2),
+            IntSize(sw, sh),
+            alpha = item.alpha,
+            filterQuality = FilterQuality.High
         )
     }
 }
@@ -300,7 +303,9 @@ private fun DrawScope.drawCompanion(spec: SpriteDraw, weather: BcWeather) {
     }
     val occAlpha = if (spec.biome.isWater) 0.26f else 0.34f
     val occBrush = Brush.radialGradient(
-        listOf(spec.biome.shadow.copy(alpha = occAlpha), Color.Transparent), Offset.Zero, spec.sizePx * 0.42f
+        listOf(spec.biome.shadow.copy(alpha = occAlpha), Color.Transparent),
+        Offset.Zero,
+        spec.sizePx * 0.42f
     )
     withTransform({
         translate(spec.center.x, spec.center.y + spec.sizePx * 0.17f)

@@ -84,13 +84,7 @@ internal data class PropRecolorSet(
     }
 }
 
-internal data class BiomeGlow(
-    val cx: Float,
-    val cy: Float,
-    val radiusFactor: Float,
-    val color: Color,
-    val alpha: Float
-)
+internal data class BiomeGlow(val cx: Float, val cy: Float, val radiusFactor: Float, val color: Color, val alpha: Float)
 
 internal data class PondBiomeSpec(
     val groundKey: PondGroundKey,

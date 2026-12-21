@@ -102,15 +102,8 @@ private fun DrawScope.drawWaterCaustics(t: Float, biome: PondBiomeSpec) {
 
 private data class MicroPalette(val shadow: Color, val petal: Color, val speck: Color, val weather: BcWeather)
 
-internal fun DrawScope.drawMicroDetails(
-    t: Float,
-    details: List<MicroDetail>,
-    biome: PondBiomeSpec,
-    weather: BcWeather
-) {
-    if (details.isEmpty()) return
-    val unit = min(size.width, size.height) / 360f
-    val petal = when (biome.season) {
+private fun microColorsFor(season: BiomeSeason): Pair<Color, Color> {
+    val petal = when (season) {
         BiomeSeason.Sakura -> Color(0xFFFFCCDC)
         BiomeSeason.Sunset -> Color(0xFFFFDEA8)
         BiomeSeason.Twilight -> Color(0xFFFFE2D6)
@@ -119,11 +112,23 @@ internal fun DrawScope.drawMicroDetails(
         BiomeSeason.Night -> Color(0xFFC4E2FC)
         else -> Color(0xFFFFF8DA)
     }
-    val speck = when (biome.season) {
+    val speck = when (season) {
         BiomeSeason.Sakura -> Color(0xFFFAD2E0)
         BiomeSeason.Autumn -> Color(0xFFE2B868)
         else -> Color(0xFFE0F4A8)
     }
+    return petal to speck
+}
+
+internal fun DrawScope.drawMicroDetails(
+    t: Float,
+    details: List<MicroDetail>,
+    biome: PondBiomeSpec,
+    weather: BcWeather
+) {
+    if (details.isEmpty()) return
+    val unit = min(size.width, size.height) / 360f
+    val (petal, speck) = microColorsFor(biome.season)
     val palette = MicroPalette(biome.shadow, petal, speck, weather)
     details.forEach { m ->
         val px = m.x * size.width + if (biome.isWater) sin(t * 0.65f + m.phase) * 1.8f * unit else 0f
@@ -141,13 +146,17 @@ internal fun DrawScope.drawMicroDetails(
 private fun DrawScope.drawOneMicroDetail(t: Float, m: MicroDetail, r: Float, palette: MicroPalette) {
     when (m.kind) {
         MicroKind.Petal -> drawOval(
-            palette.petal.copy(alpha = m.alpha), Offset(-r * 1.5f, -r * 0.85f), Size(r * 3f, r * 1.7f)
+            palette.petal.copy(alpha = m.alpha),
+            Offset(-r * 1.5f, -r * 0.85f),
+            Size(r * 3f, r * 1.7f)
         )
 
         MicroKind.Bud -> drawCircle(Color(0xFFE2FCF6).copy(alpha = m.alpha * 0.85f), r * 0.85f, Offset.Zero)
 
         MicroKind.Pebble -> drawOval(
-            palette.shadow.copy(alpha = m.alpha * 0.34f), Offset(-r * 1.3f, -r * 0.9f), Size(r * 2.6f, r * 1.8f)
+            palette.shadow.copy(alpha = m.alpha * 0.34f),
+            Offset(-r * 1.3f, -r * 0.9f),
+            Size(r * 2.6f, r * 1.8f)
         )
 
         MicroKind.Crystal -> {

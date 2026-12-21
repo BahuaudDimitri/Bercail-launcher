@@ -37,7 +37,22 @@ private data class PropToneRequest(
     val moment: BcMoment,
     val weather: BcWeather,
     val depthTone: DepthTone
-)
+) {
+    fun washColor(): Color? = when {
+        biome.isNight -> null
+        weather == BcWeather.Rain -> Color(0xFF2A4A5C).copy(alpha = 0.20f)
+        moment == BcMoment.Morning -> Color(0xFFFFD492).copy(alpha = 0.12f)
+        moment == BcMoment.Evening -> Color(0xFFC494F0).copy(alpha = 0.16f)
+        else -> null
+    }
+
+    fun depthGlaze(): Color? = when (depthTone) {
+        DepthTone.Mid -> biome.groundMid.copy(alpha = 0.10f)
+        DepthTone.Shore -> null
+        DepthTone.Canopy -> biome.shadow.copy(alpha = 0.16f)
+        DepthTone.Near -> biome.shadow.copy(alpha = 0.28f)
+    }
+}
 
 private data class CompanionLight(
     val w: Float,
@@ -189,24 +204,12 @@ private fun applyPropOverlays(target: Bitmap, req: PropToneRequest) {
     val paint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
     val w = target.width.toFloat()
     val h = target.height.toFloat()
-    val wash = when {
-        !req.biome.isNight && req.weather == BcWeather.Rain -> Color(0xFF2A4A5C).copy(alpha = 0.20f)
-        !req.biome.isNight && req.moment == BcMoment.Morning -> Color(0xFFFFD492).copy(alpha = 0.12f)
-        !req.biome.isNight && req.moment == BcMoment.Evening -> Color(0xFFC494F0).copy(alpha = 0.16f)
-        else -> null
-    }
-    if (wash != null) {
+    req.washColor()?.let { wash ->
         paint.color = wash.toArgb()
         canvas.drawRect(0f, 0f, w, h, paint)
     }
-    val depthGlaze = when (req.depthTone) {
-        DepthTone.Mid -> req.biome.groundMid.copy(alpha = 0.10f)
-        DepthTone.Shore -> null
-        DepthTone.Canopy -> req.biome.shadow.copy(alpha = 0.16f)
-        DepthTone.Near -> req.biome.shadow.copy(alpha = 0.28f)
-    }
-    if (depthGlaze != null) {
-        paint.color = depthGlaze.toArgb()
+    req.depthGlaze()?.let { glaze ->
+        paint.color = glaze.toArgb()
         canvas.drawRect(0f, 0f, w, h, paint)
     }
 }
