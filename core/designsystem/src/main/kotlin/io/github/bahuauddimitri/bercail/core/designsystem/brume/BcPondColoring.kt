@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalResources
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMoment
 import kotlin.math.max
 
@@ -115,7 +117,7 @@ internal fun rememberPondBiomeAssets(
 private fun decodeBitmap(resources: Resources, resId: Int): Bitmap {
     val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
     return BitmapFactory.decodeResource(resources, resId, opts)
-        ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        ?: createBitmap(1, 1)
 }
 
 private fun recolorGroundBitmap(src: Bitmap, biome: PondBiomeSpec, moment: BcMoment, weather: BcWeather): Bitmap {
@@ -136,7 +138,7 @@ private fun recolorGroundBitmap(src: Bitmap, biome: PondBiomeSpec, moment: BcMom
         val ll = (hsl[2] * lumMult).coerceIn(0.04f, 0.96f)
         pixels[i] = blendTintArgb(0xFF, hslToArgb(hh, ss, ll), tint)
     }
-    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val out = createBitmap(w, h)
     out.setPixels(pixels, 0, w, 0, 0, w, h)
     return out
 }
@@ -150,7 +152,7 @@ private fun recolorPropBitmap(src: Bitmap, category: PropCategory, req: PropTone
     val avgL = averageOpaqueLum(pixels, hsl)
     val albedoShift = (category.targetAlbedoLum - avgL) * 0.45f
     applyPropPixels(pixels, category, req, albedoShift, hsl)
-    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val out = createBitmap(w, h)
     out.setPixels(pixels, 0, w, 0, 0, w, h)
     applyPropOverlays(out, req)
     return if (req.depthTone == DepthTone.Near && w >= 4 && h >= 4) softBlurBitmap(out) else out
@@ -237,7 +239,7 @@ private fun harmonizeCompanion(
             pixels[i] = blendTintArgb(a, c, shadowTint)
         }
     }
-    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val out = createBitmap(w, h)
     out.setPixels(pixels, 0, w, 0, 0, w, h)
     paintCompanionLighting(Canvas(out), CompanionLight(w.toFloat(), h.toFloat(), biome, moment, weather))
     return out.asImageBitmap()
@@ -277,8 +279,8 @@ private fun paintCompanionLighting(canvas: Canvas, light: CompanionLight) {
 }
 
 private fun softBlurBitmap(src: Bitmap): Bitmap {
-    val small = Bitmap.createScaledBitmap(src, max(2, src.width / 3), max(2, src.height / 3), true)
-    val blurred = Bitmap.createScaledBitmap(small, src.width, src.height, true)
+    val small = src.scale(max(2, src.width / 3), max(2, src.height / 3))
+    val blurred = small.scale(src.width, src.height)
     small.recycle()
     return blurred
 }
