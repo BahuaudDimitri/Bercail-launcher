@@ -313,9 +313,8 @@ private fun DrawScope.drawCompanion(spec: SpriteDraw, weather: BcWeather) {
         }
     }
     val occAlpha = if (spec.biome.isWater) 0.26f else 0.34f
-    val occBrush = Brush.radialGradient(
-        listOf(spec.biome.shadow.copy(alpha = occAlpha), Color.Transparent), Offset.Zero, spec.sizePx * 0.42f
-    )
+    val occColors = listOf(spec.biome.shadow.copy(alpha = occAlpha), Color.Transparent)
+    val occBrush = Brush.radialGradient(occColors, Offset.Zero, spec.sizePx * 0.42f)
     withTransform({
         translate(spec.center.x, spec.center.y + spec.sizePx * 0.17f)
         scale(1.04f, if (spec.biome.isWater) 0.56f else 0.50f, Offset.Zero)
