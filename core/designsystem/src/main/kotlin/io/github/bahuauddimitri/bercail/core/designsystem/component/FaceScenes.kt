@@ -202,7 +202,9 @@ internal class FaceAutoDirector {
         expressive: Boolean
     ): FaceVariant = when {
         !expressive -> FaceVariant.First
+
         forcedVariant != null -> forcedVariant
+
         else -> when (look) {
             FaceLook.Done -> doneVariant(doneFeel)
             FaceLook.Busy -> busyBurstVariant ?: FaceVariant.First
@@ -213,13 +215,7 @@ internal class FaceAutoDirector {
         }
     }
 
-    fun tick(
-        dt: Float,
-        state: DirectorTick,
-        random: Random,
-        onTriggerScene: (FaceScene) -> Unit,
-        onRing: () -> Unit
-    ) {
+    fun tick(dt: Float, state: DirectorTick, random: Random, onTriggerScene: (FaceScene) -> Unit, onRing: () -> Unit) {
         if (busyBurstLeft > 0f) {
             busyBurstLeft -= dt
             if (busyBurstLeft <= 0f) busyBurstVariant = null

@@ -153,11 +153,7 @@ internal fun MutableList<FaceDot>.glyphAt(glyph: List<String>, gx: Int, gy: Int,
 }
 
 /** Dynamic per-eye offsets for dizzy counter-orbits and REM lid twitches. */
-internal fun updateDynamicEyeOffsets(
-    ctx: ExtrasContext,
-    offX: FloatArray,
-    offY: FloatArray
-) {
+internal fun updateDynamicEyeOffsets(ctx: ExtrasContext, offX: FloatArray, offY: FloatArray) {
     offX[0] = 0f
     offX[1] = 0f
     offY[0] = 0f
