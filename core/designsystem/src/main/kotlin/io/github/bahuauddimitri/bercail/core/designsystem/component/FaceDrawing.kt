@@ -365,21 +365,20 @@ internal class FaceMotion(
 
     /** A busy face follows [forcedWork] when given, or cycles reading/thinking/typing every 15 to 30 seconds. */
     private fun turnWork() {
-        val forced = forcedWork
         if (look != FaceLook.Busy) return
+        val forced = forcedWork
         if (forced != null) {
             if (forced != work) {
                 work = forced
                 workSince = since
                 if (blinks && clock - blinkAt > BLINK_REST) blinkAt = clock
             }
-            return
+        } else if (since - workSince > workFor) {
+            work = FaceWork.entries[(work.ordinal + 1) % FaceWork.entries.size]
+            workSince = since
+            workFor = WORK_MIN + random.nextFloat() * WORK_MIN
+            if (blinks && clock - blinkAt > BLINK_REST) blinkAt = clock
         }
-        if (since - workSince <= workFor) return
-        work = FaceWork.entries[(work.ordinal + 1) % FaceWork.entries.size]
-        workSince = since
-        workFor = WORK_MIN + random.nextFloat() * WORK_MIN
-        if (blinks && clock - blinkAt > BLINK_REST) blinkAt = clock
     }
 
     private fun signOf(eye: Int): FaceSign? = when {

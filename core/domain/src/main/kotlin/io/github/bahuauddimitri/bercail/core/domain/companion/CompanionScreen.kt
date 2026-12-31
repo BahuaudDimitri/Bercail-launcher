@@ -52,11 +52,8 @@ sealed interface CompanionScreen {
      * [quiet]: the lead « works » but the PC has said nothing for [QUIET_MINUTES] minutes, so the face no longer
      * believes it.
      */
-    data class Sessions(
-        val all: List<CompanionMessage>,
-        val quiet: Boolean = false,
-        val settledDone: Boolean = false
-    ) : CompanionScreen {
+    data class Sessions(val all: List<CompanionMessage>, val quiet: Boolean = false, val settledDone: Boolean = false) :
+        CompanionScreen {
         val leadIndex: Int
             get() = all.indexOfFirst { it.state == CompanionState.Wait }.takeIf { it >= 0 }
                 ?: if (settledDone) {
