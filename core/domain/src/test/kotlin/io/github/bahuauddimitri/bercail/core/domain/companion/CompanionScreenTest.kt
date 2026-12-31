@@ -229,6 +229,36 @@ class CompanionScreenTest {
 
         assertThat(sessions.lead.name).isEqualTo("api")
         assertThat(sessions.waiting).isEqualTo(0)
+        assertThat(sessions.leadIndex).isEqualTo(0)
+    }
+
+    @Test
+    fun `après une session terminée, settledDone rend la main à celle qui travaille sinon à celle en échec`() {
+        val withWork = CompanionScreen.Sessions(
+            listOf(
+                CompanionMessage("0000000a", "api", CompanionState.Done),
+                CompanionMessage("0000000b", "site", CompanionState.Work)
+            ),
+            settledDone = true
+        )
+        assertThat(withWork.leadIndex).isEqualTo(1)
+        assertThat(withWork.lead.name).isEqualTo("site")
+
+        val withFail = CompanionScreen.Sessions(
+            listOf(
+                CompanionMessage("0000000a", "api", CompanionState.Done),
+                CompanionMessage("0000000b", "site", CompanionState.Fail)
+            ),
+            settledDone = true
+        )
+        assertThat(withFail.leadIndex).isEqualTo(1)
+        assertThat(withFail.lead.name).isEqualTo("site")
+
+        val allDone = CompanionScreen.Sessions(
+            listOf(CompanionMessage("0000000a", "api", CompanionState.Done)),
+            settledDone = true
+        )
+        assertThat(allDone.leadIndex).isEqualTo(0)
     }
 
     private fun one(state: CompanionState) =

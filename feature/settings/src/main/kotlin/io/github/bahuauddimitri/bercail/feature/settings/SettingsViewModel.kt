@@ -128,6 +128,7 @@ interface SettingsActions {
     fun onUpdateTouched()
     fun onOpenHomeScreenSettings()
     fun onOpenPhoneSettings()
+    fun onOpenScreenSaverSettings()
 }
 
 /** Bercail's settings. Sources are only listened to while the screen is shown. */
@@ -209,6 +210,8 @@ class SettingsViewModel(
     override fun onOpenHomeScreenSettings() = phone.openHomeScreenSettings()
 
     override fun onOpenPhoneSettings() = phone.openSettings()
+
+    override fun onOpenScreenSaverSettings() = phone.openScreenSaverSettings()
 
     private fun change(transform: (Settings) -> Settings) {
         viewModelScope.launch { settings.update(transform) }

@@ -47,11 +47,24 @@ sealed interface CompanionScreen {
 
     /**
      * The open sessions of the PC, as it sent them, the most recent first; never empty, never [CompanionState.Off].
-     * The face shows the [lead]: the first that waits for an answer, or else the most recent. [quiet]: the lead
-     * « works » but the PC has said nothing for [QUIET_MINUTES] minutes, so the face no longer believes it.
+     * The face shows the [lead]: the first that waits for an answer, or else the most recent (after a [Done] lead has
+     * played once while another session is still active, [settledDone] lets the face settle back on that session).
+     * [quiet]: the lead « works » but the PC has said nothing for [QUIET_MINUTES] minutes, so the face no longer
+     * believes it.
      */
-    data class Sessions(val all: List<CompanionMessage>, val quiet: Boolean = false) : CompanionScreen {
-        val lead: CompanionMessage get() = all.firstOrNull { it.state == CompanionState.Wait } ?: all.first()
+    data class Sessions(val all: List<CompanionMessage>, val quiet: Boolean = false, val settledDone: Boolean = false) :
+        CompanionScreen {
+        val leadIndex: Int
+            get() = all.indexOfFirst { it.state == CompanionState.Wait }.takeIf { it >= 0 }
+                ?: if (settledDone) {
+                    all.indexOfFirst { it.state == CompanionState.Work }.takeIf { it >= 0 }
+                        ?: all.indexOfFirst { it.state == CompanionState.Fail }.takeIf { it >= 0 }
+                        ?: 0
+                } else {
+                    0
+                }
+
+        val lead: CompanionMessage get() = all[leadIndex]
 
         /** How many sessions wait for an answer. */
         val waiting: Int get() = all.count { it.state == CompanionState.Wait }
@@ -81,6 +94,17 @@ fun CompanionLink.screen(sideways: Flow<Boolean>): Flow<CompanionScreen> =
                         emit(shown)
                         delay(DONE_PLAY)
                         doze()
+                    }
+
+                    shown is CompanionScreen.Sessions && shown.lead.state == CompanionState.Done -> {
+                        emit(shown)
+                        delay(DONE_PLAY)
+                        val settled = shown.copy(settledDone = true)
+                        emit(settled)
+                        if (settled.lead.state == CompanionState.Work) {
+                            delay(QUIET_LIMIT)
+                            emit(settled.copy(quiet = true))
+                        }
                     }
 
                     shown is CompanionScreen.Sessions && shown.lead.state == CompanionState.Work -> {

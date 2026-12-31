@@ -54,6 +54,7 @@ import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDockApp
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcDockMenu
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFace
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFaceMood
+import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFaceWork
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFigures
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcGridIcon
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcIcon
@@ -575,7 +576,15 @@ private fun Face() {
         BcFaceMood.Waiting,
         Modifier.fillMaxWidth().height(FACE_HEIGHT).background(BcColors.screenSaver),
         waiting = 2,
-        sessions = listOf(BcFaceMood.Waiting, BcFaceMood.Busy, BcFaceMood.Waiting)
+        sessions = listOf(BcFaceMood.Waiting, BcFaceMood.Busy, BcFaceMood.Waiting),
+        lead = 0
+    )
+    BcText("Lecture avec sous-agents", style = BcTextStyle.Caption, color = BcTextColor.Muted)
+    BcFace(
+        BcFaceMood.Busy,
+        Modifier.fillMaxWidth().height(FACE_HEIGHT).background(BcColors.screenSaver),
+        work = BcFaceWork.Read,
+        subagents = 2
     )
 }
 

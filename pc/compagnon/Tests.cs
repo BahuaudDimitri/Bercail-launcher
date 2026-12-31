@@ -118,7 +118,7 @@ static class Tests
             "{\"hookEventName\":\"PreInvocation\",\"conversationId\":\"conv-1\",\"cwd\":\"C:\\\\projets\\\\Bercail-launcher\"}");
         Check("Antigravity PreInvocation donne work avec le nom du dossier",
             agWork.ToContractLine(),
-            Contract.Line(Contract.IdOf("conv-1"), "Bercail-launcher", "work"));
+            Contract.Line(Contract.IdOf("conv-1"), "Bercail-launcher", "work", "think", 0));
 
         HookMessage agAsk = Hook.Translate(
             "{\"hookEventName\":\"PreToolUse\",\"conversationId\":\"conv-1\",\"cwd\":\"C:\\\\projets\\\\bercail\",\"toolCall\":{\"name\":\"ask_question\"}}");
@@ -162,14 +162,15 @@ static class Tests
             "\"workspacePaths\":[\"C:\\\\ws\\\\mon-app\"],\"cwd\":\"C:\\\\ws\\\\mon-app\",\"modelName\":\"gemini\"," +
             "\"lastUserInput\":\"secret\",\"invocationNum\":2,\"initialNumSteps\":0}");
         Check("Antigravity : un sous-agent compte pour la session de son parent",
-            agChild.Id + " " + agChild.State + " " + agChild.IsSubagent + " " + agChild.ToPipeLine().EndsWith("\tsub"),
-            Contract.IdOf("conv-1") + " work True True");
+            agChild.Id + " " + agChild.State + " " + agChild.Work + " " + agChild.IsSubagent + " " +
+            agChild.ToPipeLine().Contains("\tsub=" + Contract.IdOf("enfant-7")),
+            Contract.IdOf("conv-1") + " work think True True");
 
         HookMessage agNotIdle = Hook.Translate(
             "{\"hookEventName\":\"Stop\",\"conversationId\":\"conv-1\",\"rootConversationId\":\"conv-1\"," +
             "\"terminationReason\":\"NO_TOOL_CALL\",\"fullyIdle\":false}");
         Check("Antigravity Stop avec fullyIdle=false reste work",
-            agNotIdle.State, "work");
+            agNotIdle.State + " " + agNotIdle.Work, "work think");
 
         HookMessage agCanceledNotIdle = Hook.Translate(
             "{\"hookEventName\":\"Stop\",\"conversationId\":\"conv-1\",\"rootConversationId\":\"conv-1\"," +
@@ -177,15 +178,31 @@ static class Tests
         Check("Antigravity Stop annulé avec fullyIdle=false donne done",
             agCanceledNotIdle.State, "done");
 
-        Check("Antigravity Stop d'un sous-agent (fullyIdle=true) est ignoré",
-            (Hook.Translate("{\"hookEventName\":\"Stop\",\"conversationId\":\"enfant-7\",\"rootConversationId\":\"conv-1\"," +
-                "\"terminationReason\":\"NO_TOOL_CALL\",\"fullyIdle\":true}") == null).ToString(),
-            "True");
+        HookMessage agSubStop = Hook.Translate(
+            "{\"hookEventName\":\"Stop\",\"conversationId\":\"enfant-7\",\"rootConversationId\":\"conv-1\"," +
+            "\"terminationReason\":\"NO_TOOL_CALL\",\"fullyIdle\":true}");
+        Check("Antigravity Stop d'un sous-agent émet subend sans fermer le parent",
+            agSubStop.Id + " " + agSubStop.IsSubagentStop + " " +
+            agSubStop.ToPipeLine().EndsWith("\tsubend=" + Contract.IdOf("enfant-7")),
+            Contract.IdOf("conv-1") + " True True");
 
-        Check("Antigravity Stop d'un sous-agent en erreur est ignoré",
-            (Hook.Translate("{\"hookEventName\":\"Stop\",\"conversationId\":\"enfant-7\",\"rootConversationId\":\"conv-1\"," +
-                "\"terminationReason\":\"ERROR\",\"error\":\"boom\"}") == null).ToString(),
-            "True");
+        HookMessage agSubErr = Hook.Translate(
+            "{\"hookEventName\":\"Stop\",\"conversationId\":\"enfant-7\",\"rootConversationId\":\"conv-1\"," +
+            "\"terminationReason\":\"ERROR\",\"error\":\"boom\"}");
+        Check("Antigravity Stop d'un sous-agent en erreur émet aussi subend",
+            agSubErr.IsSubagentStop + " " +
+            agSubErr.ToPipeLine().EndsWith("\tsubend=" + Contract.IdOf("enfant-7")),
+            "True True");
+
+        Check("Antigravity read_file donne work=read",
+            Hook.Translate("{\"hookEventName\":\"PreToolUse\",\"conversationId\":\"conv-1\",\"toolCall\":{\"name\":\"read_file\"}}").Work,
+            "read");
+        Check("Antigravity invoke_subagent donne work=think",
+            Hook.Translate("{\"hookEventName\":\"PreToolUse\",\"conversationId\":\"conv-1\",\"toolCall\":{\"name\":\"invoke_subagent\"}}").Work,
+            "think");
+        Check("Antigravity edit_file donne work=code",
+            Hook.Translate("{\"hookEventName\":\"PreToolUse\",\"conversationId\":\"conv-1\",\"toolCall\":{\"name\":\"edit_file\"}}").Work,
+            "code");
 
         List<string> traceLines = new List<string>();
         Hook.Translate(
@@ -201,7 +218,28 @@ static class Tests
 
         Check("Claude UserPromptSubmit donne work",
             Hook.Translate("{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"s1\",\"cwd\":\"D:\\\\code\\\\bercail\"}").ToContractLine(),
-            Contract.Line(Contract.IdOf("s1"), "bercail", "work"));
+            Contract.Line(Contract.IdOf("s1"), "bercail", "work", "think", 0));
+        Check("Claude Read donne work=read",
+            Hook.Translate("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Read\"}").Work,
+            "read");
+        Check("Claude Agent donne work=think",
+            Hook.Translate("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Agent\"}").Work,
+            "think");
+        Check("Claude Bash donne work=code",
+            Hook.Translate("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"Bash\"}").Work,
+            "code");
+        HookMessage clSubStart = Hook.Translate("{\"hook_event_name\":\"SubagentStart\",\"session_id\":\"s1\",\"agent_id\":\"sub-9\"}");
+        Check("Claude SubagentStart émet sub=<id>",
+            clSubStart.IsSubagent + " " + clSubStart.ToPipeLine().Contains("\tsub=" + Contract.IdOf("sub-9")),
+            "True True");
+        HookMessage clSubStop = Hook.Translate("{\"hook_event_name\":\"SubagentStop\",\"session_id\":\"s1\",\"agent_id\":\"sub-9\"}");
+        Check("Claude SubagentStop émet subend=<id>",
+            clSubStop.IsSubagentStop + " " + clSubStop.ToPipeLine().EndsWith("\tsubend=" + Contract.IdOf("sub-9")),
+            "True True");
+        HookMessage clAgentStop = Hook.Translate("{\"hook_event_name\":\"Stop\",\"session_id\":\"s1\",\"agent_id\":\"sub-9\"}");
+        Check("Claude Stop d'un sous-agent émet subend sans fermer le parent",
+            clAgentStop.IsSubagentStop.ToString(),
+            "True");
         Check("Claude AskUserQuestion donne wait",
             Hook.Translate("{\"hook_event_name\":\"PreToolUse\",\"session_id\":\"s1\",\"tool_name\":\"AskUserQuestion\"}").State,
             "wait");
@@ -257,12 +295,20 @@ static class Tests
         string work = "{\"sessions\":[{\"id\":\"00000000\",\"name\":\"bercail\",\"state\":\"work\"}]}";
         string done = "{\"sessions\":[{\"id\":\"00000000\",\"name\":\"bercail\",\"state\":\"done\"}]}";
 
-        Check("le relais ignore une seconde ligne identique avant 60 s",
-            Relay.ShouldSend(work, work, t0, t0.AddSeconds(59)).ToString(), "False");
-        Check("le relais renvoie une ligne identique après 60 s pour rafraîchir le téléphone",
-            Relay.ShouldSend(work, work, t0, t0.AddSeconds(60)).ToString(), "True");
+        Check("le relais ignore une seconde ligne identique avant 20 s",
+            Relay.ShouldSend(work, work, t0, t0.AddSeconds(19)).ToString(), "False");
+        Check("le relais renvoie une ligne identique après 20 s pour rafraîchir le téléphone",
+            Relay.ShouldSend(work, work, t0, t0.AddSeconds(20)).ToString(), "True");
         Check("le relais envoie tout de suite un changement d'état",
             Relay.ShouldSend(done, work, t0, t0.AddSeconds(1)).ToString(), "True");
+
+        // Contrat enrichi (work + subs en chaînes JSON).
+        Check("le contrat ajoute work et subs (chaîne) pour work",
+            Contract.Line("0000000a", "bercail", "work", "read", 2),
+            "{\"id\":\"0000000a\",\"name\":\"bercail\",\"state\":\"work\",\"work\":\"read\",\"subs\":\"2\"}");
+        Check("le contrat borne subs à 9 et omet work/subs hors de work",
+            Contract.Line("0000000a", "bercail", "work", "code", 25) + "|" + Contract.Line("0000000a", "bercail", "done", "read", 3),
+            "{\"id\":\"0000000a\",\"name\":\"bercail\",\"state\":\"work\",\"work\":\"code\",\"subs\":\"9\"}|{\"id\":\"0000000a\",\"name\":\"bercail\",\"state\":\"done\"}");
 
         // Activité de sous-agent : crée ou rafraîchit work, sans jamais écraser wait/done/fail du parent.
         List<Entry> subCreated = Sessions.Update(new List<Entry>(), "0000000a", "antigravity", "work", t0, true);
@@ -279,6 +325,29 @@ static class Tests
                 Names(afterSub), "Bercail-launcher " + protectedState);
         }
 
+        // Suivi des sous-agents distincts, retrait par subend, expiration et remise à zéro à done/fail/off.
+        List<Entry> withSubs = Sessions.Update(new List<Entry>(), "0000000a", "proj", "work", t0, false, "code", null, false);
+        withSubs = Sessions.Update(withSubs, "0000000a", "proj", "work", t0.AddSeconds(1), true, "read", "sub-a", false);
+        withSubs = Sessions.Update(withSubs, "0000000a", "proj", "work", t0.AddSeconds(2), true, "think", "sub-b", false);
+        Check("deux sous-agents distincts comptent pour 2 et gardent l'activité",
+            withSubs[0].Subagents + " " + withSubs[0].Work, "2 think");
+        List<Entry> oneRemoved = Sessions.Update(withSubs, "0000000a", "proj", "work", t0.AddSeconds(3), false, null, "sub-a", true);
+        Check("subend retire uniquement le sous-agent concerné",
+            oneRemoved[0].Subagents.ToString(), "1");
+        List<Entry> subExpired = Sessions.Prune(withSubs, t0.AddMinutes(10).AddSeconds(1));
+        Check("un sous-agent inactif expire après 10 min sans fermer la session",
+            subExpired.Count + " " + subExpired[0].Subagents, "1 1");
+        List<Entry> parentDone = Sessions.Update(withSubs, "0000000a", "proj", "done", t0.AddSeconds(5), false, null, null, false);
+        Check("done remet les sous-agents et work à zéro",
+            parentDone[0].Subagents + " " + (parentDone[0].Work == null), "0 True");
+
+        // Conservation de deux sessions de LLM différents (Claude + Antigravity) sans conflit.
+        List<Entry> multi = Sessions.Update(new List<Entry>(), "000000aa", "Bercail", "work", t0, false, "code", null, false);
+        multi = Sessions.Update(multi, "000000bb", "Bercail", "work", t0.AddSeconds(1), false, "read", null, false);
+        multi = Sessions.Update(multi, "000000aa", "claude", "wait", t0.AddSeconds(2), false, null, null, false);
+        Check("Claude et Antigravity coexistent sans écraser leurs états ni leurs noms",
+            Names(multi), "Bercail wait,Bercail work");
+
         // Conservation du vrai nom de projet face à un repli générique.
         List<Entry> named = Sessions.Update(new List<Entry>(), "0000000a", "Bercail-launcher", "work", t0, false);
         List<Entry> keptName = Sessions.Update(named, "0000000a", "antigravity", "done", t0.AddMinutes(1), false);
@@ -289,26 +358,30 @@ static class Tests
         Check("un nom générique claude ne remplace pas le nom du dossier",
             Names(claudeKept), "mon-api wait");
 
-        // Expiration (TTL) et persistance des horodatages.
+        // Expiration (TTL) différenciée par état et persistance des horodatages + work + subs.
         List<Entry> ttlList = new List<Entry>
         {
-            new Entry("00000001", "w29", "work", t0.AddMinutes(-29)),
-            new Entry("00000002", "w30", "work", t0.AddMinutes(-30)),
-            new Entry("00000003", "a119", "wait", t0.AddMinutes(-119)),
-            new Entry("00000004", "a120", "wait", t0.AddMinutes(-120)),
-            new Entry("00000005", "d119", "done", t0.AddMinutes(-119)),
-            new Entry("00000006", "d120", "done", t0.AddMinutes(-120)),
-            new Entry("00000007", "f119", "fail", t0.AddMinutes(-119)),
-            new Entry("00000008", "f120", "fail", t0.AddMinutes(-120))
+            new Entry("00000001", "w24", "work", t0.AddMinutes(-24)),
+            new Entry("00000002", "w25", "work", t0.AddMinutes(-25)),
+            new Entry("00000003", "a29", "wait", t0.AddMinutes(-29)),
+            new Entry("00000004", "a30", "wait", t0.AddMinutes(-30)),
+            new Entry("00000005", "d4", "done", t0.AddMinutes(-4)),
+            new Entry("00000006", "d5", "done", t0.AddMinutes(-5)),
+            new Entry("00000007", "f14", "fail", t0.AddMinutes(-14)),
+            new Entry("00000008", "f15", "fail", t0.AddMinutes(-15))
         };
-        Check("Prune retire work >= 30 min et wait/done/fail >= 2 h",
-            Names(Sessions.Prune(ttlList, t0)), "w29 work,a119 wait,d119 done,f119 fail");
+        Check("Prune applique les TTL différenciés (work 25m, wait 30m, done 5m, fail 15m)",
+            Names(Sessions.Prune(ttlList, t0)), "w24 work,a29 wait,d4 done,f14 fail");
 
-        List<Entry> savedWithTs = new List<Entry> { new Entry("0000000a", "site", "wait", t0) };
-        List<Entry> loadedWithTs = Sessions.Read(Sessions.Write(savedWithTs));
-        Check("Write/Read conserve l'horodatage Unix",
-            loadedWithTs[0].Name + " " + loadedWithTs[0].State + " " + (loadedWithTs[0].UpdatedUtc == t0),
-            "site wait True");
+        List<Entry> savedWithMeta = new List<Entry> { new Entry("0000000a", "site", "work", t0, "read", 2, null) };
+        List<Entry> loadedWithMeta = Sessions.Read(Sessions.Write(savedWithMeta));
+        Check("Write/Read conserve l'horodatage Unix, work et subs",
+            loadedWithMeta[0].Name + " " + loadedWithMeta[0].State + " " + loadedWithMeta[0].Work + " " +
+            loadedWithMeta[0].Subagents + " " + (loadedWithMeta[0].UpdatedUtc == t0),
+            "site work read 2 True");
+        List<Entry> loadedFourCol = Sessions.Read("0000000a\tquatre\twait\t1797588000\n");
+        Check("Read lit encore l'ancien format à 4 colonnes",
+            Names(loadedFourCol), "quatre wait");
         List<Entry> loadedLegacy = Sessions.Read("0000000a\tlegacy\tdone\n");
         Check("Read lit encore l'ancien format à 3 colonnes",
             Names(loadedLegacy), "legacy done");
@@ -328,6 +401,9 @@ static class Tests
             agObj.ContainsKey("autre-hook").ToString(), "True");
         Check("MergeAntigravity ajoute bercail-compagnon",
             (agObj.GetObject("bercail-compagnon") != null).ToString(), "True");
+        JsonObject agPreTool = agObj.GetObject("bercail-compagnon").GetArray("PreToolUse")[0] as JsonObject;
+        Check("MergeAntigravity écoute tous les PreToolUse (sans matcher)",
+            (agPreTool.ContainsKey("type") && !agPreTool.ContainsKey("matcher")).ToString(), "True");
         Check("MergeAntigravity est idempotent",
             HookConfig.MergeAntigravity(agMerged, exe), agMerged);
 
@@ -348,10 +424,13 @@ static class Tests
         Check("MergeClaude écrit la forme exec, sans shell (marche aussi sans Git Bash)",
             stopHandler.GetString("command") + " " + string.Join(" ", stopHandler.GetArray("args").Select(a => (string)a).ToArray()),
             exe + " hook");
-        Check("MergeClaude écoute tous les PostToolUse, et Interrupt",
-            ((claudeObj.GetObject("hooks").GetArray("PostToolUse")[0] as JsonObject).ContainsKey("matcher")) + " " +
+        Check("MergeClaude écoute tous les PreToolUse, PostToolUse, SubagentStart, SubagentStop et Interrupt",
+            (!(claudeObj.GetObject("hooks").GetArray("PreToolUse")[0] as JsonObject).ContainsKey("matcher")) + " " +
+            (!(claudeObj.GetObject("hooks").GetArray("PostToolUse")[0] as JsonObject).ContainsKey("matcher")) + " " +
+            (claudeObj.GetObject("hooks").GetArray("SubagentStart") != null) + " " +
+            (claudeObj.GetObject("hooks").GetArray("SubagentStop") != null) + " " +
             (claudeObj.GetObject("hooks").GetArray("Interrupt") != null),
-            "False True");
+            "True True True True True");
         Check("MergeClaude limite Notification aux vraies questions",
             (claudeObj.GetObject("hooks").GetArray("Notification")[0] as JsonObject).GetString("matcher"),
             "elicitation_dialog|elicitation_url_dialog");

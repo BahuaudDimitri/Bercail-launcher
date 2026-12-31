@@ -14,9 +14,51 @@ const UNKNOWN_FILE = "compagnon.inconnus.txt";
 const TRACE_FLAG_FILE = "compagnon.trace";
 const TRACE_FILE = "compagnon.trace.txt";
 const RELAY_COOLDOWN_FILE = "compagnon.relais.ts";
+const RELAY_LOCK_FILE = "compagnon.relais.lock";
 const RELAY_COOLDOWN_MS = 5 * 60 * 1000;
+const RELAY_LOCK_STALE_MS = 10 * 1000;
 const MAX_LOG_BYTES = 64 * 1024;
 const PIPE_TIMEOUT_MS = 350;
+
+const WORK_KINDS = new Set(["read", "think", "code"]);
+
+const ANTIGRAVITY_READ_TOOLS = new Set([
+  "read_file",
+  "read_resource",
+  "list_resources",
+  "search_web",
+  "search_marketplace",
+  "view_file",
+  "grep_search",
+  "find_by_name",
+  "list_dir",
+]);
+
+const ANTIGRAVITY_THINK_TOOLS = new Set([
+  "invoke_subagent",
+  "define_subagent",
+  "send_message",
+  "exit_plan_mode",
+  "swarm",
+]);
+
+const CLAUDE_READ_TOOLS = new Set([
+  "Read",
+  "Grep",
+  "Glob",
+  "WebFetch",
+  "WebSearch",
+  "LS",
+  "ListMcpResourcesTool",
+  "ReadMcpResourceTool",
+]);
+
+const CLAUDE_THINK_TOOLS = new Set([
+  "Agent",
+  "Task",
+  "TodoWrite",
+  "Skill",
+]);
 
 const FAILURE_REASONS = new Set([
   "ERROR",
@@ -70,6 +112,25 @@ function hashOrDash(value) {
   return typeof value === "string" && value.trim().length > 0 ? idOf(value) : "-";
 }
 
+function working(work) {
+  return { state: "work", work, isSubagentStop: false };
+}
+
+function outcomeOf(state) {
+  return state === null ? null : { state, work: null, isSubagentStop: false };
+}
+
+function subagentStopOutcome() {
+  return { state: "work", work: null, isSubagentStop: true };
+}
+
+function workForTool(toolName, readSet, thinkSet) {
+  if (typeof toolName !== "string" || toolName.length === 0) return "think";
+  if (readSet.has(toolName)) return "read";
+  if (thinkSet.has(toolName)) return "think";
+  return "code";
+}
+
 function isAntigravitySubagent(obj) {
   if (nonEmpty(obj.parentConversationId) !== null) return true;
   const conv = nonEmpty(obj.conversationId);
@@ -77,14 +138,18 @@ function isAntigravitySubagent(obj) {
   return root !== null && conv !== null && root !== conv;
 }
 
-function antigravityStopState(obj) {
-  if (isAntigravitySubagent(obj)) return null;
+function isClaudeSubagent(obj) {
+  return nonEmpty(obj.agent_id) !== null;
+}
+
+function antigravityStopOutcome(obj) {
+  if (isAntigravitySubagent(obj)) return subagentStopOutcome();
   const reason = typeof obj.terminationReason === "string" ? obj.terminationReason : null;
-  if (typeof obj.error === "string" && obj.error.length > 0) return "fail";
-  if (reason !== null && FAILURE_REASONS.has(reason)) return "fail";
-  if (reason === "USER_CANCELED") return "done";
-  if (obj.fullyIdle === false) return "work";
-  return "done";
+  if (typeof obj.error === "string" && obj.error.length > 0) return outcomeOf("fail");
+  if (reason !== null && FAILURE_REASONS.has(reason)) return outcomeOf("fail");
+  if (reason === "USER_CANCELED") return outcomeOf("done");
+  if (obj.fullyIdle === false) return working("think");
+  return outcomeOf("done");
 }
 
 const ANTIGRAVITY = {
@@ -94,11 +159,19 @@ const ANTIGRAVITY = {
   sessionId: (obj) => nonEmpty(obj.rootConversationId) ?? nonEmpty(obj.conversationId),
   folder: (obj) => nonEmpty(obj.cwd) ?? firstString(obj.workspacePaths),
   isSubagent: isAntigravitySubagent,
+  subagentId: (obj) => {
+    const conv = nonEmpty(obj.conversationId);
+    return conv !== null ? idOf(conv) : "sub";
+  },
   events: {
-    PreInvocation: () => "work",
-    PreToolUse: (obj) => (obj?.toolCall?.name === "ask_question" ? "wait" : "work"),
-    PostToolUse: (obj) => (obj?.toolCall?.name === "ask_question" ? "work" : null),
-    Stop: antigravityStopState,
+    PreInvocation: () => working("think"),
+    PreToolUse: (obj) => (
+      obj?.toolCall?.name === "ask_question"
+        ? outcomeOf("wait")
+        : working(workForTool(obj?.toolCall?.name, ANTIGRAVITY_READ_TOOLS, ANTIGRAVITY_THINK_TOOLS))
+    ),
+    PostToolUse: (obj) => (obj?.toolCall?.name === "ask_question" ? working("think") : null),
+    Stop: antigravityStopOutcome,
     SessionStart: () => null,
     PostInvocation: () => null,
   },
@@ -110,21 +183,29 @@ const CLAUDE = {
   eventName: (obj) => (typeof obj.hook_event_name === "string" ? obj.hook_event_name : null),
   sessionId: (obj) => nonEmpty(obj.session_id),
   folder: (obj) => nonEmpty(obj.cwd),
-  isSubagent: () => false,
+  isSubagent: (obj) => obj.hook_event_name === "SubagentStart" || obj.hook_event_name === "SubagentStop" || isClaudeSubagent(obj),
+  subagentId: (obj) => {
+    const agentId = nonEmpty(obj.agent_id);
+    return agentId !== null ? idOf(agentId) : "sub";
+  },
   events: {
-    UserPromptSubmit: () => "work",
-    PreToolUse: (obj) => (obj.tool_name === "AskUserQuestion" ? "wait" : "work"),
-    PostToolUse: () => "work",
-    PostToolUseFailure: () => "work",
-    PermissionRequest: () => "wait",
-    Notification: (obj) => (WAITING_NOTIFICATIONS.has(obj.notification_type) ? "wait" : null),
-    Stop: () => "done",
-    StopFailure: () => "fail",
-    Interrupt: () => "done",
-    SessionEnd: () => "off",
+    UserPromptSubmit: () => working("think"),
+    PreToolUse: (obj) => (
+      obj.tool_name === "AskUserQuestion"
+        ? outcomeOf("wait")
+        : working(workForTool(obj.tool_name, CLAUDE_READ_TOOLS, CLAUDE_THINK_TOOLS))
+    ),
+    PostToolUse: (obj) => working(obj.tool_name === "AskUserQuestion" ? "think" : workForTool(obj.tool_name, CLAUDE_READ_TOOLS, CLAUDE_THINK_TOOLS)),
+    PostToolUseFailure: (obj) => working(obj.tool_name === "AskUserQuestion" ? "think" : workForTool(obj.tool_name, CLAUDE_READ_TOOLS, CLAUDE_THINK_TOOLS)),
+    PermissionRequest: () => outcomeOf("wait"),
+    Notification: (obj) => (WAITING_NOTIFICATIONS.has(obj.notification_type) ? outcomeOf("wait") : null),
+    Stop: (obj) => (isClaudeSubagent(obj) ? subagentStopOutcome() : outcomeOf("done")),
+    StopFailure: (obj) => (isClaudeSubagent(obj) ? subagentStopOutcome() : outcomeOf("fail")),
+    Interrupt: (obj) => (isClaudeSubagent(obj) ? subagentStopOutcome() : outcomeOf("done")),
+    SessionEnd: () => outcomeOf("off"),
     SessionStart: () => null,
-    SubagentStart: () => null,
-    SubagentStop: () => null,
+    SubagentStart: () => working("think"),
+    SubagentStop: () => subagentStopOutcome(),
   },
 };
 
@@ -212,23 +293,30 @@ export function translate(jsonText, unknown, trace) {
     return null;
   }
 
-  const state = adapter.events[eventName](obj);
-  if (state === null) {
+  const outcome = adapter.events[eventName](obj);
+  if (outcome === null) {
     if (trace) report(trace, describeForTrace(obj, adapter, eventName, null));
     return null;
   }
 
   const sessionId = adapter.sessionId(obj) ?? adapter.agent;
   const name = folderOrDefault(adapter.folder(obj), adapter.agent);
-  const isSubagent = adapter.isSubagent(obj) && state === "work";
-  const message = { id: idOf(sessionId), name, state, isSubagent };
+  const work = outcome.state === "work" && WORK_KINDS.has(outcome.work) ? outcome.work : null;
+  const isSubagent = adapter.isSubagent(obj) && outcome.state === "work" && !outcome.isSubagentStop;
+  const isSubagentStop = Boolean(outcome.isSubagentStop);
+  const subagentId = (isSubagent || isSubagentStop) ? adapter.subagentId(obj) : null;
+  const message = { id: idOf(sessionId), name, state: outcome.state, work, isSubagent, subagentId, isSubagentStop };
   if (trace) report(trace, describeForTrace(obj, adapter, eventName, message));
   return message;
 }
 
 export function toPipeLine(message) {
-  const line = `${message.id}\t${cleanTab(message.name)}\t${message.state}`;
-  return message.isSubagent ? `${line}\tsub` : line;
+  let line = `${message.id}\t${cleanTab(message.name)}\t${message.state}`;
+  const subKey = message.subagentId || "sub";
+  if (message.isSubagentStop) line += `\tsubend=${subKey}`;
+  else if (message.isSubagent) line += `\tsub=${subKey}`;
+  if (message.state === "work" && message.work && !message.isSubagentStop) line += `\twork=${message.work}`;
+  return line;
 }
 
 function nowStamp() {
@@ -280,10 +368,36 @@ function readLastRelayAttempt() {
   }
 }
 
+function acquireRelayLock(nowMs) {
+  const lockPath = path.join(BASE_DIR, RELAY_LOCK_FILE);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      fs.writeFileSync(lockPath, String(nowMs), { encoding: "utf8", flag: "wx" });
+      return lockPath;
+    } catch (err) {
+      if (!err || err.code !== "EEXIST") return null;
+      try {
+        const ageMs = nowMs - fs.statSync(lockPath).mtimeMs;
+        if (ageMs > RELAY_LOCK_STALE_MS) {
+          fs.unlinkSync(lockPath);
+          continue;
+        }
+      } catch {
+        // Verrou déjà libéré par un autre processus : on retente une fois.
+        continue;
+      }
+      return null;
+    }
+  }
+  return null;
+}
+
 function tryStartRelayOnce(nowMs = Date.now()) {
+  const exePath = path.join(BASE_DIR, "envoyer.exe");
+  if (!fs.existsSync(exePath)) return false;
+  const lockPath = acquireRelayLock(nowMs);
+  if (!lockPath) return false;
   try {
-    const exePath = path.join(BASE_DIR, "envoyer.exe");
-    if (!fs.existsSync(exePath)) return false;
     if (!canAttemptRelayStart(readLastRelayAttempt(), nowMs)) return false;
     fs.writeFileSync(path.join(BASE_DIR, RELAY_COOLDOWN_FILE), String(nowMs), "utf8");
     const child = spawn(exePath, ["relais"], {
@@ -297,6 +411,11 @@ function tryStartRelayOnce(nowMs = Date.now()) {
     return true;
   } catch {
     return false;
+  } finally {
+    try {
+      fs.unlinkSync(lockPath);
+    } catch {
+    }
   }
 }
 
@@ -323,7 +442,9 @@ function trySendOnce(line) {
       });
       socket.on("error", (err) => {
         clearTimeout(timer);
-        finish(err && err.code === "ENOENT" ? "enoent" : "err");
+        if (err && err.code === "ENOENT") finish("enoent");
+        else if (err && (err.code === "EBUSY" || err.code === "EAGAIN" || err.code === "EPIPE")) finish("busy");
+        else finish("err");
       });
     } catch {
       clearTimeout(timer);
@@ -337,12 +458,27 @@ function delay(ms) {
 }
 
 async function sendToRelay(line) {
-  const first = await trySendOnce(line);
-  if (first === "ok") return;
-  if (first !== "enoent" || !tryStartRelayOnce()) return;
-  for (let i = 0; i < 6; i++) {
-    await delay(80);
-    if ((await trySendOnce(line)) === "ok") return;
+  let status = await trySendOnce(line);
+  if (status === "ok") return;
+  if (status === "busy") {
+    for (let i = 0; i < 4; i++) {
+      await delay(35);
+      status = await trySendOnce(line);
+      if (status === "ok") return;
+      if (status !== "busy") break;
+    }
+  }
+  if (status === "enoent") {
+    await delay(40);
+    status = await trySendOnce(line);
+    if (status === "ok") return;
+  }
+  if (status !== "enoent" || !tryStartRelayOnce()) return;
+  for (let i = 0; i < 15; i++) {
+    await delay(100);
+    status = await trySendOnce(line);
+    if (status === "ok") return;
+    if (status === "busy") await delay(30);
   }
 }
 
@@ -385,17 +521,43 @@ function runTests() {
   const agChild = translate(
     JSON.stringify({ hookEventName: "PreInvocation", conversationId: "enfant-7", rootConversationId: "conv-1", cwd: "C:\\ws\\mon-app" }),
   );
-  check("Antigravity sous-agent pointe sur root avec suffixe sub", `${agChild.id} ${agChild.state} ${agChild.isSubagent} ${toPipeLine(agChild).endsWith("\tsub")}`, `${idOf("conv-1")} work true true`);
-  check("Antigravity Stop d'un sous-agent est ignoré", String(translate(JSON.stringify({ hookEventName: "Stop", conversationId: "enfant-7", rootConversationId: "conv-1", terminationReason: "NO_TOOL_CALL", fullyIdle: true })) === null), "true");
-  check("Antigravity Stop d'un sous-agent en erreur est ignoré", String(translate(JSON.stringify({ hookEventName: "Stop", conversationId: "enfant-7", rootConversationId: "conv-1", terminationReason: "ERROR", error: "boom" })) === null), "true");
+  check(
+    "Antigravity sous-agent pointe sur root avec sub=<id> et work=think",
+    `${agChild.id} ${agChild.state} ${agChild.isSubagent} ${agChild.work} ${toPipeLine(agChild).includes(`\tsub=${idOf("enfant-7")}`)}`,
+    `${idOf("conv-1")} work true think true`,
+  );
+  const agChildStop = translate(JSON.stringify({ hookEventName: "Stop", conversationId: "enfant-7", rootConversationId: "conv-1", terminationReason: "NO_TOOL_CALL", fullyIdle: true }));
+  check(
+    "Antigravity Stop d'un sous-agent émet subend sans fermer le parent",
+    `${agChildStop.id} ${agChildStop.isSubagentStop} ${toPipeLine(agChildStop).endsWith(`\tsubend=${idOf("enfant-7")}`)}`,
+    `${idOf("conv-1")} true true`,
+  );
+  const agChildErr = translate(JSON.stringify({ hookEventName: "Stop", conversationId: "enfant-7", rootConversationId: "conv-1", terminationReason: "ERROR", error: "boom" }));
+  check(
+    "Antigravity Stop d'un sous-agent en erreur émet aussi subend",
+    `${agChildErr.isSubagentStop} ${toPipeLine(agChildErr).endsWith(`\tsubend=${idOf("enfant-7")}`)}`,
+    "true true",
+  );
+  check("Antigravity read_file donne work=read", translate(JSON.stringify({ hookEventName: "PreToolUse", conversationId: "conv-1", toolCall: { name: "read_file" } })).work, "read");
+  check("Antigravity invoke_subagent donne work=think", translate(JSON.stringify({ hookEventName: "PreToolUse", conversationId: "conv-1", toolCall: { name: "invoke_subagent" } })).work, "think");
+  check("Antigravity edit_file donne work=code", translate(JSON.stringify({ hookEventName: "PreToolUse", conversationId: "conv-1", toolCall: { name: "edit_file" } })).work, "code");
 
   check("Claude UserPromptSubmit donne work", translate(JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: "D:\\code\\bercail" })).state, "work");
+  check("Claude Read donne work=read", translate(JSON.stringify({ hook_event_name: "PreToolUse", session_id: "s1", tool_name: "Read" })).work, "read");
+  check("Claude Agent donne work=think", translate(JSON.stringify({ hook_event_name: "PreToolUse", session_id: "s1", tool_name: "Agent" })).work, "think");
+  check("Claude Bash donne work=code", translate(JSON.stringify({ hook_event_name: "PreToolUse", session_id: "s1", tool_name: "Bash" })).work, "code");
   check("Claude AskUserQuestion donne wait", translate(JSON.stringify({ hook_event_name: "PreToolUse", session_id: "s1", tool_name: "AskUserQuestion" })).state, "wait");
   check("Claude PermissionRequest donne wait", translate(JSON.stringify({ hook_event_name: "PermissionRequest", session_id: "s1" })).state, "wait");
   check("Claude Notification elicitation donne wait", translate(JSON.stringify({ hook_event_name: "Notification", session_id: "s1", notification_type: "elicitation_dialog" })).state, "wait");
   check("Claude Notification idle_prompt ignorée", String(translate(JSON.stringify({ hook_event_name: "Notification", session_id: "s1", notification_type: "idle_prompt" })) === null), "true");
   check("Claude PostToolUse donne work", translate(JSON.stringify({ hook_event_name: "PostToolUse", session_id: "s1", tool_name: "Bash" })).state, "work");
   check("Claude PostToolUseFailure donne work", translate(JSON.stringify({ hook_event_name: "PostToolUseFailure", session_id: "s1", tool_name: "Bash" })).state, "work");
+  const clSubStart = translate(JSON.stringify({ hook_event_name: "SubagentStart", session_id: "s1", agent_id: "sub-9" }));
+  check("Claude SubagentStart émet sub=<id>", `${clSubStart.isSubagent} ${toPipeLine(clSubStart).includes(`\tsub=${idOf("sub-9")}`)}`, "true true");
+  const clSubStop = translate(JSON.stringify({ hook_event_name: "SubagentStop", session_id: "s1", agent_id: "sub-9" }));
+  check("Claude SubagentStop émet subend=<id>", `${clSubStop.isSubagentStop} ${toPipeLine(clSubStop).endsWith(`\tsubend=${idOf("sub-9")}`)}`, "true true");
+  const clAgentStop = translate(JSON.stringify({ hook_event_name: "Stop", session_id: "s1", agent_id: "sub-9" }));
+  check("Claude Stop d'un sous-agent émet subend sans fermer le parent", `${clAgentStop.isSubagentStop}`, "true");
   check("Claude Interrupt donne done", translate(JSON.stringify({ hook_event_name: "Interrupt", session_id: "s1" })).state, "done");
   check("Claude Stop donne done", translate(JSON.stringify({ hook_event_name: "Stop", session_id: "s1" })).state, "done");
   check("Claude StopFailure donne fail", translate(JSON.stringify({ hook_event_name: "StopFailure", session_id: "s1" })).state, "fail");

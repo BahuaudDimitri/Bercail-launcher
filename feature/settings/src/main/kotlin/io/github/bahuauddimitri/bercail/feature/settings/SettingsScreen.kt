@@ -77,6 +77,8 @@ fun SettingsRoute(
             modifier = modifier
         )
 
+        Shown.CompanionPreview -> CompanionPreviewScreen(backToSettings, modifier)
+
         Shown.Settings -> SettingsScreen(
             state = state,
             actions = viewModel,
@@ -87,7 +89,8 @@ fun SettingsRoute(
             onPickPlace = { shown = Shown.Place },
             onPickMediaApp = { shown = Shown.MediaApp },
             onPickPeople = { shown = Shown.People },
-            onPickIconPack = { shown = Shown.IconPack }
+            onPickIconPack = { shown = Shown.IconPack },
+            onPreviewCompanion = { shown = Shown.CompanionPreview }
         )
     }
 }
@@ -113,7 +116,7 @@ private fun DockPages(
 }
 
 /** What the settings panel shows: itself, or one of the lists it opens. */
-private enum class Shown { Settings, Dock, IconPack, Place, MediaApp, People }
+private enum class Shown { Settings, Dock, IconPack, Place, MediaApp, People, CompanionPreview }
 
 /** What the settings ask of Android about an access: the question while it is missing, its page once given. */
 class AccessLinks(val ask: (Access) -> Unit = {}, val openPage: (Access) -> Unit = {})
@@ -159,7 +162,8 @@ fun SettingsScreen(
     onPickPlace: () -> Unit = {},
     onPickMediaApp: () -> Unit = {},
     onPickPeople: () -> Unit = {},
-    onPickIconPack: () -> Unit = {}
+    onPickIconPack: () -> Unit = {},
+    onPreviewCompanion: () -> Unit = {}
 ) {
     val settings = state.settings
     BcPanel("Réglages de Bercail", onBack, backDescription = "Retour à la recherche", modifier = modifier) {
@@ -190,7 +194,14 @@ fun SettingsScreen(
                 )
             }
         )
-        CompanionRows(state, actions::onCompanionEnabled, actions::onShareCompanionKit, access)
+        CompanionRows(
+            state,
+            actions::onCompanionEnabled,
+            actions::onShareCompanionKit,
+            actions::onOpenScreenSaverSettings,
+            onPreviewCompanion,
+            access
+        )
         BcSectionLabel("Mise à jour")
         UpdateRow(state.update, actions::onUpdateTouched)
         BcSectionLabel("Android")
@@ -257,18 +268,30 @@ private fun CompanionRows(
     state: SettingsUiState,
     onEnabled: (Boolean) -> Unit,
     onShareCompanion: () -> Unit,
+    onOpenScreenSaverSettings: () -> Unit,
+    onPreviewCompanion: () -> Unit,
     access: AccessLinks
 ) {
     val enabled = state.settings.companionEnabled
     BcSectionLabel("Compagnon")
     BcSettingRow(
         title = COMPANION,
-        subtitle = "Pendant l'écran de veille, montre ce que fait Claude sur ton ordinateur",
+        subtitle = "Pendant l'écran de veille, montre ce que font tes agents sur ton ordinateur",
         trailing = { BcSwitch(enabled, onEnabled, contentDescription = COMPANION) }
     )
     if (enabled) {
         SourceRow(state.companion, Access.Bluetooth, access)
         SourceRow(state.nap, Access.SystemSettings, access)
+        BcSettingRow(
+            title = "Écran de veille d'Android",
+            subtitle = "Choisir « Compagnon de Bercail » pendant la charge",
+            onClick = onOpenScreenSaverSettings
+        )
+        BcSettingRow(
+            title = "Aperçu du visage",
+            subtitle = "Voir les expressions et animations du compagnon",
+            onClick = onPreviewCompanion
+        )
         BcSettingRow(
             title = "Programme du PC",
             subtitle = "Envoie les fichiers à installer sur Windows (Quick Share ou Bluetooth)",

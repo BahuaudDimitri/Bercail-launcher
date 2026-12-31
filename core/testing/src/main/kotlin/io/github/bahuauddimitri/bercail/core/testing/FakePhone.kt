@@ -172,4 +172,8 @@ class FakePhone : Phone {
     override fun openAppSettings() {
         visits += "app settings"
     }
+
+    override fun openScreenSaverSettings() {
+        visits += "screen saver settings"
+    }
 }

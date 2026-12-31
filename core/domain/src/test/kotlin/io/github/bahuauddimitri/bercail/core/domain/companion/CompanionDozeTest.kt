@@ -52,6 +52,47 @@ class CompanionDozeTest {
     }
 
     @Test
+    fun `une session finie devant une autre qui travaille joue 4 s puis revient sur celle qui travaille`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val shown = mutableListOf<CompanionScreen>()
+            val dream = launch { link.screen(sideways).collect(shown::add) }
+
+            link.send(
+                """{"sessions":[{"id":"0000000a","name":"api","state":"done"},""" +
+                    """{"id":"0000000b","name":"site","state":"work"}]}"""
+            )
+            assertThat((shown.last() as CompanionScreen.Sessions).lead.state).isEqualTo(CompanionState.Done)
+
+            advanceTimeBy(DONE_SECONDS.seconds + 1.seconds)
+            val settled = shown.last() as CompanionScreen.Sessions
+            assertThat(settled.settledDone).isTrue()
+            assertThat(settled.lead.name).isEqualTo("site")
+            assertThat(settled.quiet).isEqualTo(false)
+
+            advanceTimeBy(QUIET_MINUTES.minutes + 1.seconds)
+            assertThat((shown.last() as CompanionScreen.Sessions).quiet).isTrue()
+            dream.cancel()
+        }
+
+    @Test
+    fun `une session finie devant une autre en échec joue 4 s puis montre celle en échec`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val shown = mutableListOf<CompanionScreen>()
+            val dream = launch { link.screen(sideways).collect(shown::add) }
+
+            link.send(
+                """{"sessions":[{"id":"0000000a","name":"api","state":"done"},""" +
+                    """{"id":"0000000b","name":"site","state":"fail"}]}"""
+            )
+            advanceTimeBy(DONE_SECONDS.seconds + 1.seconds)
+
+            val settled = shown.last() as CompanionScreen.Sessions
+            assertThat(settled.settledDone).isTrue()
+            assertThat(settled.lead.state).isEqualTo(CompanionState.Fail)
+            dream.cancel()
+        }
+
+    @Test
     fun `« t'attend » et « a échoué » restent affichés, ils demandent un geste`() =
         runTest(UnconfinedTestDispatcher()) {
             val shown = mutableListOf<CompanionScreen>()

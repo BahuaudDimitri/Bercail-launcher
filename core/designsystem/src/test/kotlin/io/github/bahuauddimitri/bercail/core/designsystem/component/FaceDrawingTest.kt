@@ -297,4 +297,66 @@ class FaceDrawingTest {
         assertThat(dodo).isGreaterThan(0.9f)
         assertThat(later.maxOf { it.color.alpha }).isLessThan(dodo)
     }
+
+    @Test
+    fun `une activité imposée maintient le visage sur cette attitude`() {
+        val reading = face(FaceLook.Busy).apply { forcedWork = FaceWork.Read }
+
+        reading.play(40f)
+
+        assertThat(reading.work).isEqualTo(FaceWork.Read)
+        reading.forcedWork = FaceWork.Think
+        reading.play(0.2f)
+        assertThat(reading.work).isEqualTo(FaceWork.Think)
+    }
+
+    @Test
+    fun `avec des sous-agents au travail, des satellites gravitent sur la matrice`() {
+        val solo = face(FaceLook.Busy).play(1f).dots().size
+        val withSubs = face(FaceLook.Busy).apply { subagents = 2 }.play(1f).dots().size
+
+        assertThat(withSubs).isEqualTo(solo + 2)
+    }
+
+    @Test
+    fun `un témoin somnolent reste calme, distinct d'une session qui travaille`() {
+        val busy = face(FaceLook.Waiting).apply { sessions = listOf(FaceLook.Waiting, FaceLook.Busy) }.play(0.5f)
+        val sleepy = face(FaceLook.Waiting).apply { sessions = listOf(FaceLook.Waiting, FaceLook.Sleepy) }.play(0.5f)
+
+        val busyPips = busy.dots().count { it.y > (PIPS_ROW - 4) * FACE_PITCH }
+        val sleepyPips = sleepy.dots().count { it.y > (PIPS_ROW - 4) * FACE_PITCH }
+        assertThat(sleepyPips).isLessThan(busyPips)
+    }
+
+    @Test
+    fun `la session en tête est soulignée sous son témoin`() {
+        val plain = face(FaceLook.Waiting).apply { sessions = listOf(FaceLook.Busy, FaceLook.Waiting) }.play(0.5f)
+        val marked = face(FaceLook.Waiting).apply {
+            sessions = listOf(FaceLook.Busy, FaceLook.Waiting)
+            lead = 1
+        }.play(0.5f)
+
+        val added = marked.dots().count { it.y > (PIPS_ROW + 2) * FACE_PITCH } -
+            plain.dots().count { it.y > (PIPS_ROW + 2) * FACE_PITCH }
+        assertThat(added).isEqualTo(3)
+    }
+
+    @Test
+    fun `un changement d'état vers attente, fini ou échec lance aussitôt une onde`() {
+        listOf(FaceLook.Waiting, FaceLook.Done, FaceLook.Failed).forEach { target ->
+            val motion = face(FaceLook.Busy).play(0.5f)
+            assertThat(motion.glows().size).isEqualTo(2)
+
+            motion.show(target)
+            assertThat(motion.glows().size).isEqualTo(3)
+        }
+    }
+
+    @Test
+    fun `de nuit, le visage s'atténue`() {
+        val day = face(FaceLook.Busy).play(1f).dots().maxOf { it.color.alpha }
+        val night = face(FaceLook.Busy).apply { nightDim = true }.play(1f).dots().maxOf { it.color.alpha }
+
+        assertThat(night).isLessThan(day)
+    }
 }
