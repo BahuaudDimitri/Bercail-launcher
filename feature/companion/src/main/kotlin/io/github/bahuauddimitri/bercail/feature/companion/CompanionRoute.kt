@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFace
+import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFaceDoneFeel
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFaceMood
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFaceWork
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcText
@@ -40,6 +41,7 @@ import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMoment
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMomentScope
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcSpacing
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
+import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionDoneFeel
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionLink
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionScreen
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionState
@@ -250,7 +252,8 @@ fun CompanionView(
                         work = sessions?.lead?.work?.faceWork,
                         subagents = sessions?.lead?.subagents ?: 0,
                         lead = sessions?.leadIndex ?: -1,
-                        dimmed = dimmed
+                        dimmed = dimmed,
+                        doneFeel = sessions?.doneFeel?.faceDoneFeel ?: BcFaceDoneFeel.Sprint
                     )
                 }
 
@@ -290,6 +293,13 @@ private val CompanionWork.faceWork: BcFaceWork
         CompanionWork.Read -> BcFaceWork.Read
         CompanionWork.Think -> BcFaceWork.Think
         CompanionWork.Code -> BcFaceWork.Code
+    }
+
+private val CompanionDoneFeel.faceDoneFeel: BcFaceDoneFeel
+    get() = when (this) {
+        CompanionDoneFeel.Quick -> BcFaceDoneFeel.Quick
+        CompanionDoneFeel.Sprint -> BcFaceDoneFeel.Sprint
+        CompanionDoneFeel.Relief -> BcFaceDoneFeel.Relief
     }
 
 @Composable

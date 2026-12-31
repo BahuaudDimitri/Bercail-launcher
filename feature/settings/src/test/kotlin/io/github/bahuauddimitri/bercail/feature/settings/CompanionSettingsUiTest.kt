@@ -155,4 +155,21 @@ class CompanionSettingsUiTest {
         compose.onNodeWithContentDescription("Retour aux réglages").performClick()
         compose.onNodeWithText("Réglages de Bercail").assertIsDisplayed()
     }
+
+    @Test
+    fun `l'aperçu du visage permet de changer de variante et de lancer une micro-scène`() {
+        world.settings.change { it.copy(companionEnabled = true) }
+        show()
+
+        compose.onNodeWithText("Aperçu du visage").performScrollTo().performClick()
+        compose.onNodeWithText("Eurêka").performScrollTo().performClick()
+        compose.onNodeWithText("Groove").performScrollTo().performClick()
+        compose.onNodeWithText("A fini").performScrollTo().performClick()
+        compose.onNodeWithText("Ouf").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Le compagnon a fini").assertExists()
+
+        compose.onNodeWithText("Bâillement").performScrollTo().performClick()
+        compose.onNodeWithText("Luciole curieuse").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Le compagnon a fini").assertExists()
+    }
 }

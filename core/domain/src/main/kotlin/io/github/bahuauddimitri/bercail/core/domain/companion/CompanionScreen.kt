@@ -6,11 +6,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.transformLatest
 
 /**
@@ -52,8 +52,12 @@ sealed interface CompanionScreen {
      * [quiet]: the lead « works » but the PC has said nothing for [QUIET_MINUTES] minutes, so the face no longer
      * believes it.
      */
-    data class Sessions(val all: List<CompanionMessage>, val quiet: Boolean = false, val settledDone: Boolean = false) :
-        CompanionScreen {
+    data class Sessions(
+        val all: List<CompanionMessage>,
+        val quiet: Boolean = false,
+        val settledDone: Boolean = false,
+        val doneFeel: CompanionDoneFeel = CompanionDoneFeel.Sprint
+    ) : CompanionScreen {
         val leadIndex: Int
             get() = all.indexOfFirst { it.state == CompanionState.Wait }.takeIf { it >= 0 }
                 ?: if (settledDone) {
@@ -83,10 +87,7 @@ sealed interface CompanionScreen {
 fun CompanionLink.screen(sideways: Flow<Boolean>): Flow<CompanionScreen> =
     sideways.distinctUntilChanged().flatMapLatest { lying ->
         if (lying) {
-            listen().scan<LinkEvent, CompanionScreen>(
-                CompanionScreen.Dark,
-                ::after
-            ).transformLatest<CompanionScreen, CompanionScreen> { shown ->
+            listenWithMemory().transformLatest<CompanionScreen, CompanionScreen> { shown ->
                 when {
                     shown == CompanionScreen.Listening -> doze()
 
@@ -145,15 +146,24 @@ const val DOZE_MINUTES = 30
 
 private val DOZE_LIMIT = DOZE_MINUTES.minutes
 
-private fun after(shown: CompanionScreen, event: LinkEvent): CompanionScreen = when (event) {
-    LinkEvent.Listening -> if (shown == CompanionScreen.Dark) CompanionScreen.Listening else shown
-    LinkEvent.NotAllowed -> NOT_ALLOWED
-    is LinkEvent.Line -> companionSessionsOf(event.text)?.let(::screenOf) ?: shown
-}
+private fun CompanionLink.listenWithMemory(): Flow<CompanionScreen> = channelFlow {
+    var shown: CompanionScreen = CompanionScreen.Dark
+    val memory = SessionMemory(this)
+    send(shown)
+    listen().collect { event ->
+        shown = when (event) {
+            LinkEvent.Listening -> if (shown == CompanionScreen.Dark) CompanionScreen.Listening else shown
 
-/** A line came, so the link listens: no open session goes back to listening in the dark. */
-private fun screenOf(sessions: List<CompanionMessage>): CompanionScreen =
-    if (sessions.isEmpty()) CompanionScreen.Listening else CompanionScreen.Sessions(sessions)
+            LinkEvent.NotAllowed -> {
+                memory.clear()
+                NOT_ALLOWED
+            }
+
+            is LinkEvent.Line -> companionSessionsOf(event.text)?.let(memory::apply) ?: shown
+        }
+        send(shown)
+    }
+}
 
 /** Minutes without news after which « works » is no longer believed. */
 const val QUIET_MINUTES = 10

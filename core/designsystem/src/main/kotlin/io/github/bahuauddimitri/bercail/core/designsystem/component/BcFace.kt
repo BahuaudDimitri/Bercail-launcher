@@ -61,6 +61,29 @@ enum class BcFaceWork(internal val work: FaceWork) {
     Code(FaceWork.Code)
 }
 
+/** Emotional tone of a finished session: quick nod, full celebration, or relief after a failure. */
+enum class BcFaceDoneFeel(internal val feel: FaceDoneFeel) {
+    Quick(FaceDoneFeel.Quick),
+    Sprint(FaceDoneFeel.Sprint),
+    Relief(FaceDoneFeel.Relief)
+}
+
+/** Explicit animation variant (A, B, or C) for a mood, mainly for the settings preview. */
+enum class BcFaceVariant(internal val variant: FaceVariant) {
+    First(FaceVariant.First),
+    Second(FaceVariant.Second),
+    Third(FaceVariant.Third)
+}
+
+/** Spontaneous micro-scene layered onto the companion face. */
+enum class BcFaceScene(internal val scene: FaceScene) {
+    Yawn(FaceScene.Yawn),
+    WakeUp(FaceScene.WakeUp),
+    Impatient(FaceScene.Impatient),
+    Firefly(FaceScene.Firefly),
+    Wink(FaceScene.Wink)
+}
+
 /** Key used to replay a still face whenever any displayed input changes. */
 private data class StillKey(
     val mood: BcFaceMood,
@@ -69,7 +92,10 @@ private data class StillKey(
     val work: BcFaceWork?,
     val subagents: Int,
     val lead: Int,
-    val dimmed: Boolean
+    val dimmed: Boolean,
+    val doneFeel: BcFaceDoneFeel,
+    val variant: BcFaceVariant?,
+    val scene: BcFaceScene?
 )
 
 /** Seconds into a look where a still face is drawn: the sign is shown. */
@@ -89,6 +115,7 @@ private const val MATRIX_ALPHA = 0.1f
  * still, sign shown, when Android removes animations. While it comes or goes, [arrival] runs from 0 to 1 or back:
  * its dots fly in one by one from the matrix, or away into it.
  */
+@Suppress("LongParameterList")
 @Composable
 fun BcFace(
     mood: BcFaceMood,
@@ -100,24 +127,39 @@ fun BcFace(
     work: BcFaceWork? = null,
     subagents: Int = 0,
     lead: Int = -1,
-    dimmed: Boolean = false
+    dimmed: Boolean = false,
+    doneFeel: BcFaceDoneFeel = BcFaceDoneFeel.Sprint,
+    variant: BcFaceVariant? = null,
+    scene: BcFaceScene? = null,
+    sceneNonce: Int = 0
 ) {
     val moving = animated && !BcTheme.motion.reduced
+    val expressive = moving || variant != null || scene != null
     val seconds by rememberAnimationSeconds(running = moving)
     val colors = FaceColors(BcTheme.moment.accent, BcColors.pastelMint, BcColors.pastelCoral)
     val looks = sessions.map { it.look }
-    val stillKey = if (moving) null else StillKey(mood, waiting, looks, work, subagents, lead, dimmed)
+    val stillKey = if (moving) {
+        null
+    } else {
+        StillKey(mood, waiting, looks, work, subagents, lead, dimmed, doneFeel, variant, scene)
+    }
     // A still face is played afresh for each mood, up to the moment its sign shows; a moving one goes on living.
     val motion = remember(moving, colors, stillKey) {
-        Clocked(FaceMotion(mood.look, colors, blinks = moving))
+        Clocked(FaceMotion(mood.look, colors, blinks = moving, expressive = expressive))
     }
-    motion.face.forcedWork = work?.work
-    motion.face.subagents = subagents
-    motion.face.lead = lead
-    motion.face.nightDim = dimmed
-    motion.face.show(mood.look)
-    motion.face.waiting = waiting
-    motion.face.sessions = looks
+    motion.sync(
+        mood.look,
+        work?.work,
+        subagents,
+        lead,
+        dimmed,
+        doneFeel.feel,
+        waiting,
+        looks,
+        variant?.variant,
+        scene?.scene,
+        sceneNonce
+    )
     if (!moving) motion.still()
     Spacer(
         modifier
@@ -141,6 +183,39 @@ fun BcFace(
 private class Clocked(val face: FaceMotion) {
     private var last = Float.NaN
     private var settled = false
+    private var lastVariant: FaceVariant? = null
+    private var lastSceneNonce = 0
+
+    @Suppress("LongParameterList")
+    fun sync(
+        look: FaceLook,
+        work: FaceWork?,
+        subagents: Int,
+        lead: Int,
+        dimmed: Boolean,
+        doneFeel: FaceDoneFeel,
+        waiting: Int,
+        sessions: List<FaceLook>,
+        variant: FaceVariant?,
+        scene: FaceScene?,
+        sceneNonce: Int
+    ) {
+        face.forcedWork = work
+        face.subagents = subagents
+        face.lead = lead
+        face.nightDim = dimmed
+        face.doneFeel = doneFeel
+        face.waiting = waiting
+        face.sessions = sessions
+        val variantChanged = variant != lastVariant
+        lastVariant = variant
+        face.forcedVariant = variant
+        face.show(look, forceReplay = variantChanged)
+        if (scene != null && sceneNonce != lastSceneNonce) {
+            lastSceneNonce = sceneNonce
+            face.triggerScene(scene)
+        }
+    }
 
     fun tick(seconds: Float) {
         if (!last.isNaN()) face.advance(seconds - last)
