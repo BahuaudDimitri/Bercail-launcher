@@ -232,6 +232,18 @@ internal class FaceMotion(
     /** The looks of all open sessions: from two, one witness each under the eyes. */
     var sessions: List<FaceLook> = emptyList()
 
+    /** Real activity pushed by the PC for a busy face; null keeps the automatic cycle. */
+    var forcedWork: FaceWork? = null
+
+    /** Active subagents orbiting above a busy face (drawn up to [MAX_SATELLITES]). */
+    var subagents: Int = 0
+
+    /** Index of the session shown by the face among [sessions], or -1 for no underline marker. */
+    var lead: Int = -1
+
+    /** Softly dims the face and matrix at night. */
+    var nightDim: Boolean = false
+
     private var clock = 0f
     private var workSince = 0f
     private var workFor = WORK_MIN
@@ -256,8 +268,9 @@ internal class FaceMotion(
         if (next == look) return
         look = next
         since = 0f
+        if (next == FaceLook.Waiting || next == FaceLook.Done || next == FaceLook.Failed) ring = 0f
         if (next == FaceLook.Busy) {
-            work = FaceWork.Code
+            work = forcedWork ?: FaceWork.Code
             workSince = 0f
             workFor = WORK_MIN + random.nextFloat() * WORK_MIN
         }
@@ -315,7 +328,8 @@ internal class FaceMotion(
         val curling = look == FaceLook.Asleep && since > DODO_SECONDS
         orb = (orb + if (curling) dt / ORB_CURL else -dt / ORB_WAKE).coerceIn(0f, 1f)
         val asleepDim = ASLEEP_DIM + (ORB_DIM - ASLEEP_DIM) * orb
-        dim += ((if (look == FaceLook.Asleep) asleepDim else 1f) - dim) * min(1f, dt * DIM_RATE)
+        val targetDim = (if (look == FaceLook.Asleep) asleepDim else 1f) * (if (nightDim) NIGHT_DIM else 1f)
+        dim += (targetDim - dim) * min(1f, dt * DIM_RATE)
         spin += dt * ORB_SPIN * (1f + SPIN_SWAY * wave(0))
         nextSparkle -= dt
         if (orb > 0f && nextSparkle < 0f) {
@@ -349,9 +363,19 @@ internal class FaceMotion(
         }
     }
 
-    /** A busy face goes from reading to thinking to typing, every 15 to 30 seconds, with a blink. */
+    /** A busy face follows [forcedWork] when given, or cycles reading/thinking/typing every 15 to 30 seconds. */
     private fun turnWork() {
-        if (look != FaceLook.Busy || since - workSince <= workFor) return
+        val forced = forcedWork
+        if (look != FaceLook.Busy) return
+        if (forced != null) {
+            if (forced != work) {
+                work = forced
+                workSince = since
+                if (blinks && clock - blinkAt > BLINK_REST) blinkAt = clock
+            }
+            return
+        }
+        if (since - workSince <= workFor) return
         work = FaceWork.entries[(work.ordinal + 1) % FaceWork.entries.size]
         workSince = since
         workFor = WORK_MIN + random.nextFloat() * WORK_MIN
@@ -666,7 +690,7 @@ internal class FaceMotion(
         }
     }
 
-    /** Three dots that pulse over a thinking face; confetti over a happy one. */
+    /** Three dots that pulse over a thinking face; orbiting satellites for subagents; confetti when happy. */
     private fun MutableList<FaceDot>.extras() {
         if (look == FaceLook.Busy && work == FaceWork.Think) {
             for (i in 0..2) {
@@ -674,6 +698,7 @@ internal class FaceMotion(
                 disc((57 + i * 7) * FACE_PITCH, -25 * FACE_PITCH, 3, color(alpha))
             }
         }
+        if (look == FaceLook.Busy && subagents > 0) satellites()
         if (look == FaceLook.Asleep && orb < 1f) sleepingZs()
         val c = since - CROUCH
         if (look == FaceLook.Done && c > 0f && c < CONFETTI_SECONDS) {
@@ -685,6 +710,18 @@ internal class FaceMotion(
                 val y = -0.1f + sin(angle) * reach * 0.6f + c * c * 0.1f
                 disc(x, y, 2, tints[i % tints.size].copy(alpha = 1f - c / CONFETTI_SECONDS))
             }
+        }
+    }
+
+    /** Up to [MAX_SATELLITES] discrete dots orbiting softly above the eyes when subagents work in parallel. */
+    private fun MutableList<FaceDot>.satellites() {
+        val count = min(subagents, MAX_SATELLITES)
+        for (i in 0 until count) {
+            val angle = clock * SATELLITE_SPEED + i * 2f * PI.toFloat() / count
+            val depth = (sin(angle) + 1f) / 2f
+            val x = cos(angle) * SATELLITE_RX
+            val y = SATELLITE_Y + sin(angle) * SATELLITE_RY
+            disc(x, y, 1, color(SATELLITE_DIM + SATELLITE_LIT * depth))
         }
     }
 
@@ -713,10 +750,17 @@ internal class FaceMotion(
         sessions.forEachIndexed { n, session ->
             val x = ((n - (sessions.size - 1) / 2f) * PIP_GAP).roundToInt()
             when (session) {
-                FaceLook.Busy, FaceLook.Sleepy -> AROUND.forEachIndexed { k, (i, j) ->
+                FaceLook.Busy -> AROUND.forEachIndexed { k, (i, j) ->
                     val turn = ((clock * 1.4f + n * 0.3f - k / 8f) % 1f + 1f) % 1f
                     val alpha = 0.2f + 0.75f * (1f - turn).pow(3)
                     disc((x + i) * FACE_PITCH, (PIPS_ROW + j) * FACE_PITCH, 1, colors.accent.copy(alpha = alpha))
+                }
+
+                FaceLook.Sleepy -> {
+                    val alpha = SLEEPY_PIP_MIN + SLEEPY_PIP_SWAY * (0.5f + 0.5f * sin(clock * 1.2f))
+                    for (i in -1..1) {
+                        disc((x + i) * FACE_PITCH, PIPS_ROW * FACE_PITCH, 1, colors.accent.copy(alpha = alpha))
+                    }
                 }
 
                 FaceLook.Waiting -> {
@@ -731,6 +775,11 @@ internal class FaceMotion(
                 }
 
                 FaceLook.Asleep -> Unit
+            }
+            if (n == lead) {
+                for (i in -1..1) {
+                    disc((x + i) * FACE_PITCH, (PIPS_ROW + LEAD_ROW_OFFSET) * FACE_PITCH, 1, color(LEAD_ALPHA))
+                }
             }
         }
     }
@@ -793,6 +842,17 @@ internal class FaceMotion(
         const val CONFETTI = 26
         const val CONFETTI_SECONDS = 2f
         const val PIP_GAP = 9f
+        const val LEAD_ROW_OFFSET = 4
+        const val LEAD_ALPHA = 0.75f
+        const val SLEEPY_PIP_MIN = 0.30f
+        const val SLEEPY_PIP_SWAY = 0.18f
+        const val MAX_SATELLITES = 3
+        const val SATELLITE_SPEED = 1.15f
+        const val SATELLITE_RX = 0.56f
+        const val SATELLITE_RY = 0.05f
+        const val SATELLITE_Y = -0.36f
+        const val SATELLITE_DIM = 0.35f
+        const val SATELLITE_LIT = 0.60f
         val AROUND = listOf(-1 to -1, 0 to -1, 1 to -1, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0)
         val CROSS = listOf(-1 to -1, 1 to -1, 0 to 0, -1 to 1, 1 to 1)
 
@@ -934,6 +994,9 @@ private const val ASLEEP_HEIGHT = 0.065f
 
 /** The light behind sleeping eyes, against the awake one: the matrix dims, which spares the screen. */
 internal const val ASLEEP_GLOW = 0.35f
+
+/** Soft brightness factor applied to the face and matrix at night. */
+internal const val NIGHT_DIM = 0.55f
 
 /** A Z of the sleeping face, 5 dots wide. */
 private val Z = listOf("#####", "...#.", "..#..", ".#...", "#####")

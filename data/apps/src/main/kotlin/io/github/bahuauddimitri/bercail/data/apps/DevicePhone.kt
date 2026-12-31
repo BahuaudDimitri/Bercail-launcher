@@ -24,5 +24,7 @@ class DevicePhone(context: Context) : Phone {
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
     )
 
+    override fun openScreenSaverSettings() = open(Intent(Settings.ACTION_DREAM_SETTINGS))
+
     private fun open(intent: Intent) = context.startSafely(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFace
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFaceMood
+import io.github.bahuauddimitri.bercail.core.designsystem.component.BcFaceWork
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcText
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextColor
 import io.github.bahuauddimitri.bercail.core.designsystem.component.BcTextStyle
@@ -42,6 +43,7 @@ import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcTheme
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionLink
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionScreen
 import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionState
+import io.github.bahuauddimitri.bercail.core.domain.companion.CompanionWork
 import io.github.bahuauddimitri.bercail.core.domain.companion.DeskSide
 import io.github.bahuauddimitri.bercail.core.domain.companion.screen
 import io.github.bahuauddimitri.bercail.core.domain.time.DayPart
@@ -101,7 +103,8 @@ fun CompanionRoute(
                 BURN_IN_STEP * stepY
             ),
             showListening,
-            arrival
+            arrival,
+            dimmed = dayPart == DayPart.Night
         )
     }
 }
@@ -220,7 +223,8 @@ fun CompanionView(
     screen: CompanionScreen,
     modifier: Modifier = Modifier,
     showListening: Boolean = false,
-    arrival: () -> Float = { 1f }
+    arrival: () -> Float = { 1f },
+    dimmed: Boolean = false
 ) {
     Box(modifier.fillMaxSize().background(BcColors.screenSaver)) {
         Column(
@@ -242,7 +246,11 @@ fun CompanionView(
                         modifier = Modifier.fillMaxWidth().weight(FACE_WEIGHT),
                         waiting = sessions?.waiting ?: 0,
                         sessions = sessions?.all?.map { it.state.mood }.orEmpty(),
-                        arrival = arrival
+                        arrival = arrival,
+                        work = sessions?.lead?.work?.faceWork,
+                        subagents = sessions?.lead?.subagents ?: 0,
+                        lead = sessions?.leadIndex ?: -1,
+                        dimmed = dimmed
                     )
                 }
 
@@ -275,6 +283,13 @@ private val CompanionState.mood: BcFaceMood
         CompanionState.Done -> BcFaceMood.Done
         CompanionState.Fail -> BcFaceMood.Failed
         CompanionState.Work, CompanionState.Off -> BcFaceMood.Busy
+    }
+
+private val CompanionWork.faceWork: BcFaceWork
+    get() = when (this) {
+        CompanionWork.Read -> BcFaceWork.Read
+        CompanionWork.Think -> BcFaceWork.Think
+        CompanionWork.Code -> BcFaceWork.Code
     }
 
 @Composable

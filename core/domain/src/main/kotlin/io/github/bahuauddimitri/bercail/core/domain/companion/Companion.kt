@@ -12,11 +12,25 @@ enum class CompanionState(val wire: String, val word: String?) {
     Off("off", null)
 }
 
+/** What a working session on the PC is doing right now, when the PC tells. */
+enum class CompanionWork(val wire: String) {
+    Read("read"),
+    Think("think"),
+    Code("code")
+}
+
 /**
  * One line from the PC: [id] is the start of the SHA-256 of the session, [name] the name of its folder, cut to
- * [MAX_NAME_LENGTH] characters. Never a prompt, a piece of code or a full path.
+ * [MAX_NAME_LENGTH] characters. [work] is the current activity while [state] is [CompanionState.Work], and
+ * [subagents] the number of active subagents (up to [MAX_SUBAGENTS]). Never a prompt, a piece of code or a full path.
  */
-data class CompanionMessage(val id: String, val name: String, val state: CompanionState)
+data class CompanionMessage(
+    val id: String,
+    val name: String,
+    val state: CompanionState,
+    val work: CompanionWork? = null,
+    val subagents: Int = 0
+)
 
 /** Longest line read: the whole list of sessions fits well under it; anything longer is not from the PC. */
 const val MAX_LINE_LENGTH = 1024
@@ -26,6 +40,9 @@ const val MAX_NAME_LENGTH = 12
 
 /** Most sessions read from one line: more would not fit as witnesses under the face. */
 const val MAX_SESSIONS = 6
+
+/** Most active subagents kept for one session. */
+const val MAX_SUBAGENTS = 9
 
 private val ID = Regex("[0-9a-fA-F]{8}")
 
@@ -62,7 +79,21 @@ private fun messageOf(value: Any?): CompanionMessage? {
     val id = (fields?.get("id") as? String)?.takeIf(ID::matches)
     val name = (fields?.get("name") as? String)?.take(MAX_NAME_LENGTH)
     val state = CompanionState.entries.firstOrNull { it.wire == fields?.get("state") }
-    return if (id != null && name != null && state != null) CompanionMessage(id, name, state) else null
+    val work = if (state == CompanionState.Work) {
+        CompanionWork.entries.firstOrNull { it.wire == fields?.get("work") }
+    } else {
+        null
+    }
+    val subagents = if (state == CompanionState.Work) {
+        (fields?.get("subs") as? String)?.toIntOrNull()?.coerceIn(0, MAX_SUBAGENTS) ?: 0
+    } else {
+        0
+    }
+    return if (id != null && name != null && state != null) {
+        CompanionMessage(id, name, state, work, subagents)
+    } else {
+        null
+    }
 }
 
 /**

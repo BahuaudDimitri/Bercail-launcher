@@ -2,7 +2,9 @@
 
 Envoie au Pixel, en Bluetooth, ce que font les sessions ouvertes : à chaque envoi, toute la liste en une ligne JSON,
 la plus récente d'abord, six au plus, selon le contrat
-`{ "sessions": [{ "id": "8 caractères hexadécimaux", "name": "nom du dossier", "state": "work|wait|done|fail" }, …] }`.
+`{ "sessions": [{ "id": "8 caractères hexadécimaux", "name": "nom du dossier", "state": "work|wait|done|fail", "work": "read|think|code", "subs": "1..9" }, …] }`.
+Les champs `work` et `subs` (chaînes JSON optionnelles, émises uniquement en état `work`) décrivent l'attitude réelle
+du visage et le nombre de sous-agents actifs.
 C'est le PC qui tient la liste, dans `compagnon.sessions.txt` à côté du `.exe` (chaque appel est un nouveau
 processus) ; une session « off » en sort. Le téléphone l'affiche telle quelle : celle qui attend devant, un témoin
 par session à partir de deux. Il écoute seulement pendant l'écran de veille du compagnon, sur le côté, et ne
@@ -34,7 +36,8 @@ Puis créer `compagnon.local.txt` à côté du `.exe`, avec l'adresse Bluetooth 
 | `envoyer.exe installer` | Copie `envoyer.exe` dans `%LOCALAPPDATA%\Bercail`, choisit le Pixel appairé et branche Antigravity / Claude Code |
 | `envoyer.exe desinstaller` | Retire les hooks Bercail d'Antigravity / Claude Code et supprime l'exécutable installé |
 | `envoyer.exe appareils` | Liste les appareils Bluetooth déjà appairés sur Windows (sans scan radio) |
-| `envoyer.exe relais [--stop]` | Garde la connexion ouverte pour les hooks via un tube nommé local (démarré automatiquement) |
+| `envoyer.exe relais [--stop]` | Garde la connexion ouverte pour les hooks via un tube nommé local multi-instances (démarré automatiquement) |
+| `envoyer.exe status` (ou `statut`) | Affiche l'état du relais, du Bluetooth, les sessions actives (activité, sous-agents, âge) et les derniers inconnus |
 | `envoyer.exe hook` | Lit un événement de hook (Antigravity ou Claude Code) sur `stdin`, le transmet au relais et répond `{}` |
 | `node hook.mjs` | Même traduction de hook en Node.js (utilisée par défaut par `installer` si Node est présent : zéro lancement d'`envoyer.exe` à chaque hook ; démarre automatiquement le relais une fois s'il est absent, délai de 5 min entre essais, sans registre ni dossier Démarrage) |
 | `envoyer.exe trace [on|off]` | Active ou coupe la trace locale `compagnon.trace.txt` (métadonnées uniquement, aucun prompt ni chemin) |
@@ -56,14 +59,15 @@ reste ici, dans `Hook.cs` : un adaptateur par outil, avec sa table événement �
 
 | Outil | work | wait | done | fail | off |
 |---|---|---|---|---|---|
-| Claude Code | `UserPromptSubmit`, `PreToolUse`, `PostToolUse` (tous outils), `PostToolUseFailure` | `PreToolUse` AskUserQuestion, `PermissionRequest`, `Notification` elicitation | `Stop`, `Interrupt` (Échap) | `StopFailure` | `SessionEnd` |
-| Antigravity | `PreInvocation`, `PreToolUse`, `PostToolUse` ask_question, `Stop` avec `fullyIdle: false` | `PreToolUse` ask_question | `Stop` avec `fullyIdle: true` (annulé compris) | `Stop` parent en erreur ou à court de budget | |
+| Claude Code | `UserPromptSubmit`, `PreToolUse` (tous outils : `read`/`think`/`code`), `PostToolUse`, `PostToolUseFailure`, `SubagentStart` | `PreToolUse` AskUserQuestion, `PermissionRequest`, `Notification` elicitation | `Stop`, `Interrupt` (Échap) | `StopFailure` | `SessionEnd` |
+| Antigravity | `PreInvocation`, `PreToolUse` (tous outils : `read`/`think`/`code`), `PostToolUse` ask_question, `Stop` avec `fullyIdle: false` | `PreToolUse` ask_question | `Stop` avec `fullyIdle: true` (annulé compris) | `Stop` parent en erreur ou à court de budget | |
 
-Antigravity n'a pas d'événement de permission : quand il attend ton feu vert, le visage reste « travaille ». Ses
-sous-agents comptent pour la session de leur parent (`rootConversationId`) : leur `Stop` est ignoré (le parent se
-réveille et décide), et leur `PreInvocation` rafraîchit « travaille » sans jamais écraser « t'attend », « a fini » ou
-« a échoué ». Les sessions expirent automatiquement dans le relais (30 min pour `work`, 2 h pour `wait`/`done`/`fail`),
-et un nom générique (`antigravity` / `claude`) n'écrase jamais un vrai nom de dossier déjà connu.
+Antigravity n'a pas d'événement de permission : quand il attend ton feu vert, le visage reste « travaille ». Les
+sous-agents comptent pour la session de leur parent (`rootConversationId` pour Antigravity, `agent_id` pour Claude
+Code) : leur démarrage/activité rafraîchit « travaille » et incrémente le compteur `subs` sans jamais écraser « t'attend »,
+« a fini » ou « a échoué », et leur arrêt retire uniquement leur satellite (`subend`). Les sessions expirent
+automatiquement dans le relais (25 min pour `work`, 30 min pour `wait`, 15 min pour `fail`, 5 min pour `done`,
+10 min pour un sous-agent muet), et un nom générique (`antigravity` / `claude`) n'écrase jamais un vrai nom de dossier déjà connu.
 
 Un événement qu'aucune table ne connaît ne change rien et s'écrit dans `compagnon.inconnus.txt`, à côté du `.exe` :
 l'outil et le nom de l'événement, ou les seules clés du JSON pour un outil inconnu, jamais une valeur. C'est le

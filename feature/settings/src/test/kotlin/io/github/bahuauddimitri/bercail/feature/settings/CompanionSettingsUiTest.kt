@@ -122,4 +122,37 @@ class CompanionSettingsUiTest {
 
         assertThat(world.companionKit.shared).isEqualTo(1)
     }
+
+    @Test
+    fun `compagnon désactivé, l'aperçu et le lien d'écran de veille ne sont pas proposés`() {
+        show()
+
+        compose.onNodeWithText("Écran de veille d'Android").assertDoesNotExist()
+        compose.onNodeWithText("Aperçu du visage").assertDoesNotExist()
+    }
+
+    @Test
+    fun `compagnon activé, « Écran de veille d'Android » ouvre la page d'Android`() {
+        world.settings.change { it.copy(companionEnabled = true) }
+        show()
+
+        compose.onNodeWithText("Écran de veille d'Android").performScrollTo().performClick()
+
+        assertThat(world.phone.visits).containsExactly("screen saver settings")
+    }
+
+    @Test
+    fun `compagnon activé, « Aperçu du visage » ouvre l'aperçu, change d'expression et revient aux réglages`() {
+        world.settings.change { it.copy(companionEnabled = true) }
+        show()
+
+        compose.onNodeWithText("Aperçu du visage").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Le compagnon travaille").assertExists()
+
+        compose.onNodeWithText("T'attend").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Le compagnon attend une réponse").assertExists()
+
+        compose.onNodeWithContentDescription("Retour aux réglages").performClick()
+        compose.onNodeWithText("Réglages de Bercail").assertIsDisplayed()
+    }
 }

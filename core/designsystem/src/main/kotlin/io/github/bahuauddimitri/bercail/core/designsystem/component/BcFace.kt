@@ -49,6 +49,29 @@ enum class BcFaceMood(internal val look: FaceLook) {
     Asleep(FaceLook.Asleep)
 }
 
+/** What a busy companion face shows when the PC names the current activity. */
+enum class BcFaceWork(internal val work: FaceWork) {
+    /** Reading files, resources or searching. */
+    Read(FaceWork.Read),
+
+    /** Planning, delegating or thinking between turns. */
+    Think(FaceWork.Think),
+
+    /** Editing files or running commands. */
+    Code(FaceWork.Code)
+}
+
+/** Key used to replay a still face whenever any displayed input changes. */
+private data class StillKey(
+    val mood: BcFaceMood,
+    val waiting: Int,
+    val looks: List<FaceLook>,
+    val work: BcFaceWork?,
+    val subagents: Int,
+    val lead: Int,
+    val dimmed: Boolean
+)
+
 /** Seconds into a look where a still face is drawn: the sign is shown. */
 private const val STILL_SECONDS = 2.6f
 
@@ -73,16 +96,25 @@ fun BcFace(
     animated: Boolean = true,
     waiting: Int = 0,
     sessions: List<BcFaceMood> = emptyList(),
-    arrival: () -> Float = { 1f }
+    arrival: () -> Float = { 1f },
+    work: BcFaceWork? = null,
+    subagents: Int = 0,
+    lead: Int = -1,
+    dimmed: Boolean = false
 ) {
     val moving = animated && !BcTheme.motion.reduced
     val seconds by rememberAnimationSeconds(running = moving)
     val colors = FaceColors(BcTheme.moment.accent, BcColors.pastelMint, BcColors.pastelCoral)
     val looks = sessions.map { it.look }
+    val stillKey = if (moving) null else StillKey(mood, waiting, looks, work, subagents, lead, dimmed)
     // A still face is played afresh for each mood, up to the moment its sign shows; a moving one goes on living.
-    val motion = remember(moving, colors, if (moving) null else Triple(mood, waiting, looks)) {
+    val motion = remember(moving, colors, stillKey) {
         Clocked(FaceMotion(mood.look, colors, blinks = moving))
     }
+    motion.face.forcedWork = work?.work
+    motion.face.subagents = subagents
+    motion.face.lead = lead
+    motion.face.nightDim = dimmed
     motion.face.show(mood.look)
     motion.face.waiting = waiting
     motion.face.sessions = looks
@@ -98,7 +130,7 @@ fun BcFace(
                     if (moving) motion.tick(seconds)
                     val center = Offset(size.width / 2, size.height / 2)
                     val arrived = arrival().coerceIn(0f, 1f)
-                    glows(motion.face, center, unit, grid, arrived)
+                    glows(motion.face, center, unit, grid, arrived, dimmed)
                     dots(arriving(motion.face.dots(), arrived), center, unit)
                 }
             }
@@ -147,7 +179,15 @@ private fun matrix(size: IntSize, unit: Float): ImageBitmap {
 }
 
 /** The light behind the eyes, seen only through the dots of the matrix, then the matrix itself, faint. */
-private fun DrawScope.glows(face: FaceMotion, center: Offset, unit: Float, grid: ImageBitmap, arrived: Float) {
+private fun DrawScope.glows(
+    face: FaceMotion,
+    center: Offset,
+    unit: Float,
+    grid: ImageBitmap,
+    arrived: Float,
+    dimmed: Boolean
+) {
+    val night = if (dimmed) NIGHT_DIM else 1f
     face.glows().forEach { glow ->
         val at = Offset(center.x + glow.x * unit, center.y + glow.y * unit)
         val outer = glow.radius * unit
@@ -157,16 +197,16 @@ private fun DrawScope.glows(face: FaceMotion, center: Offset, unit: Float, grid:
             arrayOf(
                 0f to Color.Transparent,
                 inner to Color.Transparent,
-                (1f + inner) / 2 to color.copy(alpha = glow.alpha * arrived),
+                (1f + inner) / 2 to color.copy(alpha = glow.alpha * arrived * night),
                 1f to Color.Transparent
             )
         } else {
-            arrayOf(0f to color.copy(alpha = glow.alpha * arrived), 1f to Color.Transparent)
+            arrayOf(0f to color.copy(alpha = glow.alpha * arrived * night), 1f to Color.Transparent)
         }
         drawCircle(Brush.radialGradient(*stops, center = at, radius = outer), outer, at)
     }
     drawImage(grid, blendMode = BlendMode.DstIn)
-    drawImage(grid, alpha = MATRIX_ALPHA * arrived * if (face.look == FaceLook.Asleep) ASLEEP_GLOW else 1f)
+    drawImage(grid, alpha = MATRIX_ALPHA * arrived * night * if (face.look == FaceLook.Asleep) ASLEEP_GLOW else 1f)
 }
 
 /** The lit dots, one path per colour. */

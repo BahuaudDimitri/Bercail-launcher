@@ -303,6 +303,16 @@ class CompanionUiTest {
         assertThat(side.watched).isFalse()
     }
 
+    @Test
+    fun `un message enrichi avec work et subs affiche toujours le visage qui travaille`() {
+        compose.setContent { BcTheme { CompanionRoute(link, enabled, side.side) } }
+        compose.waitForIdle()
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work","work":"read","subs":"2"}""")
+
+        compose.onNodeWithContentDescription("Le compagnon travaille").assertExists()
+    }
+
     private companion object {
         const val FRAME = 50L
         const val FADE = 1_100L

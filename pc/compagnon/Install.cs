@@ -158,7 +158,8 @@ static class HookConfig
 
         JsonObject entry = new JsonObject();
         entry.Set("PreInvocation", FlatHandlers(command));
-        entry.Set("PreToolUse", GroupedHandlers(AntigravityAdapter.AskTool, command));
+        // Sans filtre : rafraîchit « travaille » et l'activité réelle (read/think/code) pendant les longs tours.
+        entry.Set("PreToolUse", FlatHandlers(command));
         entry.Set("PostToolUse", GroupedHandlers(AntigravityAdapter.AskTool, command));
         entry.Set("Stop", FlatHandlers(command));
 
@@ -190,12 +191,15 @@ static class HookConfig
         StripBercailFromClaudeHooks(hooks);
 
         AddClaudeEntry(hooks, "UserPromptSubmit", null, exePath, hookScriptPath);
-        AddClaudeEntry(hooks, "PreToolUse", ClaudeAdapter.AskTool, exePath, hookScriptPath);
+        // Sans filtre : pilote l'activité réelle (read/think/code) tout en gardant AskUserQuestion en « wait ».
+        AddClaudeEntry(hooks, "PreToolUse", null, exePath, hookScriptPath);
         // Sans filtre : après chaque outil, la session repasse à « travaille » (permission accordée comprise).
         AddClaudeEntry(hooks, "PostToolUse", null, exePath, hookScriptPath);
         AddClaudeEntry(hooks, "PostToolUseFailure", null, exePath, hookScriptPath);
         AddClaudeEntry(hooks, "PermissionRequest", null, exePath, hookScriptPath);
         AddClaudeEntry(hooks, "Notification", string.Join("|", ClaudeAdapter.WaitingNotifications), exePath, hookScriptPath);
+        AddClaudeEntry(hooks, "SubagentStart", null, exePath, hookScriptPath);
+        AddClaudeEntry(hooks, "SubagentStop", null, exePath, hookScriptPath);
         AddClaudeEntry(hooks, "Stop", null, exePath, hookScriptPath);
         AddClaudeEntry(hooks, "StopFailure", null, exePath, hookScriptPath);
         AddClaudeEntry(hooks, "Interrupt", null, exePath, hookScriptPath);
@@ -523,6 +527,18 @@ static class Installer
         if (File.Exists(cooldownFile))
         {
             RetryFileOp(() => File.Delete(cooldownFile));
+        }
+
+        string lockFile = Path.GetFullPath(Path.Combine(targetDir, "compagnon.relais.lock"));
+        if (File.Exists(lockFile))
+        {
+            RetryFileOp(() => File.Delete(lockFile));
+        }
+
+        string statusFile = Path.GetFullPath(Path.Combine(targetDir, "compagnon.statut.txt"));
+        if (File.Exists(statusFile))
+        {
+            RetryFileOp(() => File.Delete(statusFile));
         }
 
         Console.WriteLine("Désinstallation terminée.");

@@ -12,30 +12,74 @@ sealed class HookMessage
     public string Id { get; private set; }
     public string Name { get; private set; }
     public string State { get; private set; }
+    public string Work { get; private set; }
     public bool IsSubagent { get; private set; }
+    public string SubagentId { get; private set; }
+    public bool IsSubagentStop { get; private set; }
 
     public HookMessage(string id, string name, string state)
-        : this(id, name, state, false)
+        : this(id, name, state, null, false, null, false)
     {
     }
 
     public HookMessage(string id, string name, string state, bool isSubagent)
+        : this(id, name, state, null, isSubagent, isSubagent ? "sub" : null, false)
+    {
+    }
+
+    public HookMessage(string id, string name, string state, string work, bool isSubagent, string subagentId, bool isSubagentStop)
     {
         Id = id;
         Name = name;
         State = state;
+        Work = state == "work" && Contract.IsWork(work) ? work : null;
         IsSubagent = isSubagent;
+        SubagentId = subagentId;
+        IsSubagentStop = isSubagentStop;
     }
 
     public string ToContractLine()
     {
-        return Contract.Line(Id, Name, State);
+        return Contract.Line(Id, Name, State, Work, 0);
     }
 
     public string ToPipeLine()
     {
         string line = Id + "\t" + Name.Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ') + "\t" + State;
-        return IsSubagent ? line + "\tsub" : line;
+        string subKey = string.IsNullOrEmpty(SubagentId) ? "sub" : SubagentId;
+        if (IsSubagentStop) line += "\tsubend=" + subKey;
+        else if (IsSubagent) line += "\tsub=" + subKey;
+        if (State == "work" && !string.IsNullOrEmpty(Work) && !IsSubagentStop) line += "\twork=" + Work;
+        return line;
+    }
+}
+
+sealed class HookOutcome
+{
+    public string State { get; private set; }
+    public string Work { get; private set; }
+    public bool IsSubagentStop { get; private set; }
+
+    public HookOutcome(string state, string work, bool isSubagentStop)
+    {
+        State = state;
+        Work = work;
+        IsSubagentStop = isSubagentStop;
+    }
+
+    public static HookOutcome Of(string state)
+    {
+        return state == null ? null : new HookOutcome(state, null, false);
+    }
+
+    public static HookOutcome Working(string work)
+    {
+        return new HookOutcome("work", work, false);
+    }
+
+    public static HookOutcome SubagentStop()
+    {
+        return new HookOutcome("work", null, true);
     }
 }
 
@@ -52,16 +96,17 @@ abstract class AgentAdapter
     public abstract string SessionId(JsonObject obj);
     public abstract string Folder(JsonObject obj);
     public virtual bool IsSubagent(JsonObject obj) { return false; }
-    protected abstract Dictionary<string, Func<JsonObject, string>> Events { get; }
+    public virtual string SubagentId(JsonObject obj) { return null; }
+    protected abstract Dictionary<string, Func<JsonObject, HookOutcome>> Events { get; }
 
     public bool Knows(string eventName)
     {
         return !string.IsNullOrEmpty(eventName) && Events.ContainsKey(eventName);
     }
 
-    public string State(JsonObject obj, string eventName)
+    public HookOutcome Outcome(JsonObject obj, string eventName)
     {
-        Func<JsonObject, string> rule;
+        Func<JsonObject, HookOutcome> rule;
         return Events.TryGetValue(eventName, out rule) ? rule(obj) : null;
     }
 
@@ -75,30 +120,40 @@ sealed class ClaudeAdapter : AgentAdapter
 {
     public const string AskTool = "AskUserQuestion";
 
+    static readonly string[] ReadTools =
+    {
+        "Read", "Grep", "Glob", "WebFetch", "WebSearch", "LS", "ListMcpResourcesTool", "ReadMcpResourceTool"
+    };
+
+    static readonly string[] ThinkTools =
+    {
+        "Agent", "Task", "TodoWrite", "Skill"
+    };
+
     /// <summary>Les notifications qui veulent vraiment une réponse ; idle_prompt (60 s après la fin) n'en est pas.</summary>
     public static readonly string[] WaitingNotifications = { "elicitation_dialog", "elicitation_url_dialog" };
 
-    static readonly Dictionary<string, Func<JsonObject, string>> Table = new Dictionary<string, Func<JsonObject, string>>
+    static readonly Dictionary<string, Func<JsonObject, HookOutcome>> Table = new Dictionary<string, Func<JsonObject, HookOutcome>>
     {
-        { "UserPromptSubmit", o => "work" },
-        { "PreToolUse", o => o.GetString("tool_name") == AskTool ? "wait" : "work" },
+        { "UserPromptSubmit", o => HookOutcome.Working("think") },
+        { "PreToolUse", o => o.GetString("tool_name") == AskTool ? HookOutcome.Of("wait") : HookOutcome.Working(WorkForTool(o.GetString("tool_name"))) },
         // Après n'importe quel outil, Claude travaille : c'est ce qui efface le « wait » d'une permission accordée.
-        { "PostToolUse", o => "work" },
-        { "PostToolUseFailure", o => "work" },
-        { "PermissionRequest", o => "wait" },
-        { "Notification", o => Array.IndexOf(WaitingNotifications, o.GetString("notification_type")) >= 0 ? "wait" : null },
-        { "Stop", o => "done" },
-        { "StopFailure", o => "fail" },
+        { "PostToolUse", o => HookOutcome.Working(o.GetString("tool_name") == AskTool ? "think" : WorkForTool(o.GetString("tool_name"))) },
+        { "PostToolUseFailure", o => HookOutcome.Working(o.GetString("tool_name") == AskTool ? "think" : WorkForTool(o.GetString("tool_name"))) },
+        { "PermissionRequest", o => HookOutcome.Of("wait") },
+        { "Notification", o => Array.IndexOf(WaitingNotifications, o.GetString("notification_type")) >= 0 ? HookOutcome.Of("wait") : null },
+        { "Stop", o => IsSubagentObject(o) ? HookOutcome.SubagentStop() : HookOutcome.Of("done") },
+        { "StopFailure", o => IsSubagentObject(o) ? HookOutcome.SubagentStop() : HookOutcome.Of("fail") },
         // Échap ne déclenche pas Stop : sans ça, la session resterait « travaille » puis somnolente.
-        { "Interrupt", o => "done" },
-        { "SessionEnd", o => "off" },
+        { "Interrupt", o => IsSubagentObject(o) ? HookOutcome.SubagentStop() : HookOutcome.Of("done") },
+        { "SessionEnd", o => HookOutcome.Of("off") },
         { "SessionStart", o => null },
-        { "SubagentStart", o => null },
-        { "SubagentStop", o => null },
+        { "SubagentStart", o => HookOutcome.Working("think") },
+        { "SubagentStop", o => HookOutcome.SubagentStop() },
     };
 
     public override string Agent { get { return "claude"; } }
-    protected override Dictionary<string, Func<JsonObject, string>> Events { get { return Table; } }
+    protected override Dictionary<string, Func<JsonObject, HookOutcome>> Events { get { return Table; } }
 
     public override bool Recognizes(JsonObject obj)
     {
@@ -108,11 +163,47 @@ sealed class ClaudeAdapter : AgentAdapter
     public override string EventName(JsonObject obj) { return obj.GetString("hook_event_name"); }
     public override string SessionId(JsonObject obj) { return NonEmpty(obj.GetString("session_id")); }
     public override string Folder(JsonObject obj) { return NonEmpty(obj.GetString("cwd")); }
+
+    public override bool IsSubagent(JsonObject obj)
+    {
+        string evt = obj.GetString("hook_event_name");
+        return evt == "SubagentStart" || evt == "SubagentStop" || IsSubagentObject(obj);
+    }
+
+    public override string SubagentId(JsonObject obj)
+    {
+        string agentId = NonEmpty(obj.GetString("agent_id"));
+        return agentId != null ? Contract.IdOf(agentId) : "sub";
+    }
+
+    static bool IsSubagentObject(JsonObject obj)
+    {
+        return NonEmpty(obj.GetString("agent_id")) != null;
+    }
+
+    static string WorkForTool(string toolName)
+    {
+        if (string.IsNullOrEmpty(toolName)) return "think";
+        if (Array.IndexOf(ReadTools, toolName) >= 0) return "read";
+        if (Array.IndexOf(ThinkTools, toolName) >= 0) return "think";
+        return "code";
+    }
 }
 
 sealed class AntigravityAdapter : AgentAdapter
 {
     public const string AskTool = "ask_question";
+
+    static readonly string[] ReadTools =
+    {
+        "read_file", "read_resource", "list_resources", "search_web", "search_marketplace",
+        "view_file", "grep_search", "find_by_name", "list_dir"
+    };
+
+    static readonly string[] ThinkTools =
+    {
+        "invoke_subagent", "define_subagent", "send_message", "exit_plan_mode", "swarm"
+    };
 
     static readonly string[] FailureReasons =
     {
@@ -122,18 +213,18 @@ sealed class AntigravityAdapter : AgentAdapter
         "MAX_TOKEN_BUDGET_EXCEEDED"
     };
 
-    static readonly Dictionary<string, Func<JsonObject, string>> Table = new Dictionary<string, Func<JsonObject, string>>
+    static readonly Dictionary<string, Func<JsonObject, HookOutcome>> Table = new Dictionary<string, Func<JsonObject, HookOutcome>>
     {
-        { "PreInvocation", o => "work" },
-        { "PreToolUse", o => ToolName(o) == AskTool ? "wait" : "work" },
-        { "PostToolUse", o => ToolName(o) == AskTool ? "work" : null },
-        { "Stop", StopState },
+        { "PreInvocation", o => HookOutcome.Working("think") },
+        { "PreToolUse", o => ToolName(o) == AskTool ? HookOutcome.Of("wait") : HookOutcome.Working(WorkForTool(ToolName(o))) },
+        { "PostToolUse", o => ToolName(o) == AskTool ? HookOutcome.Working("think") : null },
+        { "Stop", StopOutcome },
         { "SessionStart", o => null },
         { "PostInvocation", o => null },
     };
 
     public override string Agent { get { return "antigravity"; } }
-    protected override Dictionary<string, Func<JsonObject, string>> Events { get { return Table; } }
+    protected override Dictionary<string, Func<JsonObject, HookOutcome>> Events { get { return Table; } }
 
     public override bool Recognizes(JsonObject obj)
     {
@@ -158,6 +249,12 @@ sealed class AntigravityAdapter : AgentAdapter
         return IsSubagentObject(obj);
     }
 
+    public override string SubagentId(JsonObject obj)
+    {
+        string conv = NonEmpty(obj.GetString("conversationId"));
+        return conv != null ? Contract.IdOf(conv) : "sub";
+    }
+
     static bool IsSubagentObject(JsonObject obj)
     {
         if (NonEmpty(obj.GetString("parentConversationId")) != null) return true;
@@ -172,17 +269,25 @@ sealed class AntigravityAdapter : AgentAdapter
         return toolCall != null ? toolCall.GetString("name") : null;
     }
 
-    static string StopState(JsonObject obj)
+    static string WorkForTool(string toolName)
     {
-        // Un sous-agent qui finit ou échoue ne ferme jamais la session parente : le parent se réveille et décide.
-        if (IsSubagentObject(obj)) return null;
+        if (string.IsNullOrEmpty(toolName)) return "think";
+        if (Array.IndexOf(ReadTools, toolName) >= 0) return "read";
+        if (Array.IndexOf(ThinkTools, toolName) >= 0) return "think";
+        return "code";
+    }
+
+    static HookOutcome StopOutcome(JsonObject obj)
+    {
+        // Un sous-agent qui finit ou échoue retire seulement son satellite, sans fermer la session parente.
+        if (IsSubagentObject(obj)) return HookOutcome.SubagentStop();
         string reason = obj.GetString("terminationReason");
-        if (!string.IsNullOrEmpty(obj.GetString("error")) || Array.IndexOf(FailureReasons, reason) >= 0) return "fail";
+        if (!string.IsNullOrEmpty(obj.GetString("error")) || Array.IndexOf(FailureReasons, reason) >= 0) return HookOutcome.Of("fail");
         // Annulé par toi : la session a fini, elle ne disparaît pas.
-        if (reason == "USER_CANCELED") return "done";
+        if (reason == "USER_CANCELED") return HookOutcome.Of("done");
         // Tâche de fond ou sous-agent encore actif : la session travaille toujours.
-        if (obj.GetBool("fullyIdle") == false) return "work";
-        return "done";
+        if (obj.GetBool("fullyIdle") == false) return HookOutcome.Working("think");
+        return HookOutcome.Of("done");
     }
 
     static string FirstString(List<object> list)
@@ -246,8 +351,8 @@ static class Hook
             return null;
         }
 
-        string state = adapter.State(obj, eventName);
-        if (state == null)
+        HookOutcome outcome = adapter.Outcome(obj, eventName);
+        if (outcome == null)
         {
             if (trace != null) Report(trace, DescribeForTrace(obj, adapter, eventName, null));
             return null;
@@ -255,8 +360,17 @@ static class Hook
 
         string sessionId = adapter.SessionId(obj) ?? adapter.Agent;
         string name = FolderOrDefault(adapter.Folder(obj), adapter.Agent);
-        bool subWork = adapter.IsSubagent(obj) && state == "work";
-        HookMessage message = new HookMessage(Contract.IdOf(sessionId), name, state, subWork);
+        bool isSub = adapter.IsSubagent(obj);
+        bool subWork = isSub && outcome.State == "work" && !outcome.IsSubagentStop;
+        string subId = (subWork || outcome.IsSubagentStop) ? adapter.SubagentId(obj) : null;
+        HookMessage message = new HookMessage(
+            Contract.IdOf(sessionId),
+            name,
+            outcome.State,
+            outcome.Work,
+            subWork,
+            subId,
+            outcome.IsSubagentStop);
         if (trace != null) Report(trace, DescribeForTrace(obj, adapter, eventName, message));
         return message;
     }

@@ -150,4 +150,27 @@ class CompanionMessageTest {
             assertThat(companionSessionsOf(line), line).isNull()
         }
     }
+
+    @Test
+    fun `les champs work et subs sont lus pour une session qui travaille`() {
+        val line = """{"id":"3f9a0c1e","name":"bercail","state":"work","work":"read","subs":"2"}"""
+
+        assertThat(companionMessageOf(line)).isEqualTo(
+            CompanionMessage("3f9a0c1e", "bercail", CompanionState.Work, CompanionWork.Read, 2)
+        )
+        assertThat(companionMessageOf("""{"id":"3f9a0c1e","name":"bercail","state":"work","work":"think"}""")?.work)
+            .isEqualTo(CompanionWork.Think)
+        assertThat(companionMessageOf("""{"id":"3f9a0c1e","name":"bercail","state":"work","work":"code"}""")?.work)
+            .isEqualTo(CompanionWork.Code)
+    }
+
+    @Test
+    fun `work inconnu ou subs invalide sont ignorés, subs est borné à 9 et ignoré hors de work`() {
+        assertThat(companionMessageOf("""{"id":"3f9a0c1e","name":"b","state":"work","work":"run","subs":"abc"}"""))
+            .isEqualTo(CompanionMessage("3f9a0c1e", "b", CompanionState.Work, null, 0))
+        assertThat(companionMessageOf("""{"id":"3f9a0c1e","name":"b","state":"work","subs":"25"}""")?.subagents)
+            .isEqualTo(MAX_SUBAGENTS)
+        assertThat(companionMessageOf("""{"id":"3f9a0c1e","name":"b","state":"done","work":"code","subs":"3"}"""))
+            .isEqualTo(CompanionMessage("3f9a0c1e", "b", CompanionState.Done, null, 0))
+    }
 }

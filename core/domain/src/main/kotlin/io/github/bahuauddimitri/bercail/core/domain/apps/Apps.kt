@@ -65,4 +65,7 @@ interface Phone {
 
     /** The page of Bercail in the phone settings, where what it may read can be changed. */
     fun openAppSettings()
+
+    /** Where Android lets the user choose the screen saver while charging. */
+    fun openScreenSaverSettings()
 }
