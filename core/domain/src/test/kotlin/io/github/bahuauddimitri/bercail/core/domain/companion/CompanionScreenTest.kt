@@ -5,10 +5,12 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
 import assertk.assertions.isTrue
 import io.github.bahuauddimitri.bercail.core.testing.FakeCompanionLink
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -259,6 +261,138 @@ class CompanionScreenTest {
             settledDone = true
         )
         assertThat(allDone.leadIndex).isEqualTo(0)
+    }
+
+    @Test
+    fun `un travail court sans sous-agents finit en Quick`() = runTest(UnconfinedTestDispatcher()) {
+        val shown = mutableListOf<CompanionScreen>()
+        val dream = launch { link.screen(sideways).collect(shown::add) }
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+        advanceTimeBy(5.seconds)
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+
+        assertThat((shown.last() as CompanionScreen.Sessions).doneFeel).isEqualTo(CompanionDoneFeel.Quick)
+        dream.cancel()
+    }
+
+    @Test
+    fun `un travail long ou en plusieurs étapes finit en Sprint`() = runTest(UnconfinedTestDispatcher()) {
+        val shown = mutableListOf<CompanionScreen>()
+        val dream = launch { link.screen(sideways).collect(shown::add) }
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work","work":"read"}""")
+        advanceTimeBy(8.seconds)
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work","work":"think"}""")
+        advanceTimeBy(8.seconds)
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work","work":"code"}""")
+        advanceTimeBy(4.seconds)
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+
+        assertThat((shown.last() as CompanionScreen.Sessions).doneFeel).isEqualTo(CompanionDoneFeel.Sprint)
+        dream.cancel()
+    }
+
+    @Test
+    fun `un travail avec des sous-agents finit en Sprint même rapidement`() = runTest(UnconfinedTestDispatcher()) {
+        val shown = mutableListOf<CompanionScreen>()
+        val dream = launch { link.screen(sideways).collect(shown::add) }
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work","subs":"2"}""")
+        advanceTimeBy(3.seconds)
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+
+        assertThat((shown.last() as CompanionScreen.Sessions).doneFeel).isEqualTo(CompanionDoneFeel.Sprint)
+        dream.cancel()
+    }
+
+    @Test
+    fun `après un échec, réussir finit en Relief puis repart à zéro`() = runTest(UnconfinedTestDispatcher()) {
+        val shown = mutableListOf<CompanionScreen>()
+        val dream = launch { link.screen(sideways).collect(shown::add) }
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"fail"}""")
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+        advanceTimeBy(5.seconds)
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+        assertThat((shown.last() as CompanionScreen.Sessions).doneFeel).isEqualTo(CompanionDoneFeel.Relief)
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+        advanceTimeBy(5.seconds)
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+        assertThat((shown.last() as CompanionScreen.Sessions).doneFeel).isEqualTo(CompanionDoneFeel.Quick)
+        dream.cancel()
+    }
+
+    @Test
+    fun `un second paquet done identique conserve la mémoire émotionnelle`() = runTest(UnconfinedTestDispatcher()) {
+        val shown = mutableListOf<CompanionScreen>()
+        val dream = launch { link.screen(sideways).collect(shown::add) }
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+        advanceTimeBy(4.seconds)
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+
+        assertThat((shown.last() as CompanionScreen.Sessions).doneFeel).isEqualTo(CompanionDoneFeel.Quick)
+        dream.cancel()
+    }
+
+    @Test
+    fun `l'attente met le chrono en pause et une autre session ne contamine pas le ressenti`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val shown = mutableListOf<CompanionScreen>()
+            val dream = launch { link.screen(sideways).collect(shown::add) }
+
+            link.send(
+                """{"sessions":[{"id":"0000000a","name":"api","state":"fail"},""" +
+                    """{"id":"0000000b","name":"site","state":"work"}]}"""
+            )
+            advanceTimeBy(5.seconds)
+            link.send(
+                """{"sessions":[{"id":"0000000a","name":"api","state":"fail"},""" +
+                    """{"id":"0000000b","name":"site","state":"wait"}]}"""
+            )
+            advanceTimeBy(20.seconds)
+            link.send(
+                """{"sessions":[{"id":"0000000b","name":"site","state":"done"},""" +
+                    """{"id":"0000000a","name":"api","state":"fail"}]}"""
+            )
+            assertThat((shown.last() as CompanionScreen.Sessions).doneFeel).isEqualTo(CompanionDoneFeel.Quick)
+
+            link.send("""{"sessions":[{"id":"0000000a","name":"api","state":"done"}]}""")
+            assertThat((shown.last() as CompanionScreen.Sessions).doneFeel).isEqualTo(CompanionDoneFeel.Relief)
+            dream.cancel()
+        }
+
+    @Test
+    fun `une liste vide oublie l'historique des sessions`() = runTest(UnconfinedTestDispatcher()) {
+        val shown = mutableListOf<CompanionScreen>()
+        val dream = launch { link.screen(sideways).collect(shown::add) }
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"fail"}""")
+        link.send("""{"sessions":[]}""")
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+        advanceTimeBy(4.seconds)
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+
+        assertThat((shown.last() as CompanionScreen.Sessions).doneFeel).isEqualTo(CompanionDoneFeel.Quick)
+        dream.cancel()
+    }
+
+    @Test
+    fun `un refus Bluetooth oublie aussi l'historique des sessions`() = runTest(UnconfinedTestDispatcher()) {
+        val shown = mutableListOf<CompanionScreen>()
+        val dream = launch { link.screen(sideways).collect(shown::add) }
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"fail"}""")
+        link.refuse()
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+        advanceTimeBy(4.seconds)
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+
+        assertThat((shown.last() as CompanionScreen.Sessions).doneFeel).isEqualTo(CompanionDoneFeel.Quick)
+        dream.cancel()
     }
 
     private fun one(state: CompanionState) =

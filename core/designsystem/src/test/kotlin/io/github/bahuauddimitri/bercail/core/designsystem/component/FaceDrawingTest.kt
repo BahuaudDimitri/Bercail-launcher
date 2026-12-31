@@ -359,4 +359,111 @@ class FaceDrawingTest {
 
         assertThat(night).isLessThan(day)
     }
+
+    private fun expressiveFace(look: FaceLook, variant: FaceVariant? = null, seed: Int = 7) =
+        FaceMotion(look, colors, seed = seed, blinks = true, expressive = true).apply {
+            forcedVariant = variant
+        }
+
+    @Test
+    fun `les 18 variantes Loona × Disney s'animent et éclairent la matrice`() {
+        FaceLook.entries.forEach { look ->
+            FaceVariant.entries.forEach { variant ->
+                val dots = expressiveFace(look, variant).play(1.2f).dots()
+                assertThat(dots.size, "$look $variant").isGreaterThan(0)
+            }
+        }
+    }
+
+    @Test
+    fun `les micro-scènes déclenchent leurs effets spécifiques`() {
+        val yawn = expressiveFace(FaceLook.Sleepy, FaceVariant.First)
+        yawn.triggerScene(FaceScene.Yawn)
+        assertThat(yawn.play(0.6f).glows().size).isEqualTo(3)
+
+        val firefly = expressiveFace(FaceLook.Busy, FaceVariant.First)
+        firefly.triggerScene(FaceScene.Firefly)
+        assertThat(firefly.play(0.6f).glows().size).isEqualTo(3)
+
+        val wink = expressiveFace(FaceLook.Busy, FaceVariant.First)
+        wink.triggerScene(FaceScene.Wink)
+        wink.play(0.25f)
+        assertThat(wink.shutEye(1)).isGreaterThan(0.8f)
+        assertThat(wink.shutEye(-1)).isLessThan(0.1f)
+
+        val impatient = expressiveFace(FaceLook.Waiting, FaceVariant.First)
+        impatient.triggerScene(FaceScene.Impatient)
+        assertThat(impatient.play(1.2f).morph(0)).isEqualTo(0f)
+    }
+
+    @Test
+    fun `au réveil de la sphère, la micro-scène d'étirement démarre automatiquement`() {
+        val waking = expressiveFace(FaceLook.Asleep, FaceVariant.First).play(DODO_SECONDS + 3f)
+        assertThat(waking.orb).isGreaterThan(0.5f)
+
+        waking.show(FaceLook.Busy)
+        assertThat(waking.activeScene).isEqualTo(FaceScene.WakeUp)
+    }
+
+    @Test
+    fun `le ressenti de fin distingue Quick sans confettis, Sprint avec étoiles et Relief`() {
+        val quick = expressiveFace(FaceLook.Busy).apply {
+            doneFeel = FaceDoneFeel.Quick
+            show(FaceLook.Done)
+        }.play(0.6f)
+        assertThat(quick.activeVariant).isEqualTo(FaceVariant.First)
+        assertThat(quick.dots().none { it.color.copy(alpha = 1f) == colors.failed }).isEqualTo(true)
+
+        val sprint = expressiveFace(FaceLook.Busy).apply {
+            doneFeel = FaceDoneFeel.Sprint
+            show(FaceLook.Done)
+        }.play(0.6f)
+        assertThat(sprint.activeVariant).isEqualTo(FaceVariant.Second)
+        assertThat(sprint.dots().any { it.color.copy(alpha = 1f) == colors.gold }).isEqualTo(true)
+        assertThat(sprint.dots().any { it.color.copy(alpha = 1f) == colors.blush }).isEqualTo(true)
+
+        val relief = expressiveFace(FaceLook.Busy).apply {
+            doneFeel = FaceDoneFeel.Relief
+            show(FaceLook.Done)
+        }.play(0.7f)
+        assertThat(relief.activeVariant).isEqualTo(FaceVariant.Third)
+        assertThat(relief.dots().any { it.color.copy(alpha = 1f) == colors.blush }).isEqualTo(true)
+    }
+
+    @Test
+    fun `en attente prolongée, le visage passe de curieux à coucou puis boudeur`() {
+        val waiting = expressiveFace(FaceLook.Waiting)
+        assertThat(waiting.play(2f).activeVariant).isEqualTo(FaceVariant.First)
+        assertThat(waiting.play(122f).activeVariant).isEqualTo(FaceVariant.Second)
+        assertThat(waiting.play(20f).activeVariant).isEqualTo(FaceVariant.Third)
+    }
+
+    @Test
+    fun `la variante aurore s'enroule vite en sphère et teinte vers la menthe`() {
+        val aurora = expressiveFace(FaceLook.Asleep, FaceVariant.Third).play(AURORA_DODO_SECONDS + 2f)
+        assertThat(aurora.orb).isEqualTo(1f)
+        assertThat(aurora.dots().size).isGreaterThan(100)
+    }
+
+    @Test
+    fun `en mode expressif, les variantes rêve, étourdi, eurêka et groove ajoutent leurs détails`() {
+        val dream = expressiveFace(FaceLook.Asleep, FaceVariant.Second).play(1.5f)
+        assertThat(dream.dots().any { it.color.copy(alpha = 1f) == colors.gold }).isEqualTo(true)
+
+        val dizzy = expressiveFace(FaceLook.Failed, FaceVariant.Second).play(0.8f)
+        assertThat(dizzy.dots().any { it.color.copy(alpha = 1f) == colors.gold }).isEqualTo(true)
+
+        val eureka = expressiveFace(FaceLook.Busy, FaceVariant.Second).play(0.6f)
+        assertThat(eureka.dots().any { it.color.copy(alpha = 1f) == colors.gold }).isEqualTo(true)
+
+        val groove = expressiveFace(FaceLook.Busy, FaceVariant.Third).apply { forcedWork = FaceWork.Think }.play(1f)
+        assertThat(groove.dots().size).isGreaterThan(100)
+    }
+
+    @Test
+    fun `avec la même graine, le visage expressif reste déterministe`() {
+        val first = expressiveFace(FaceLook.Busy, seed = 42).play(3f).dots()
+        val second = expressiveFace(FaceLook.Busy, seed = 42).play(3f).dots()
+        assertThat(second).isEqualTo(first)
+    }
 }

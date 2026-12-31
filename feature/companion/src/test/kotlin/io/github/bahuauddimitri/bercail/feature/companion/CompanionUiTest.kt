@@ -313,6 +313,29 @@ class CompanionUiTest {
         compose.onNodeWithContentDescription("Le compagnon travaille").assertExists()
     }
 
+    @Test
+    fun `un enchaînement échec puis travail puis fini affiche toujours le compagnon fini`() {
+        compose.setContent { BcTheme { CompanionRoute(link, enabled, side.side) } }
+        compose.waitForIdle()
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"fail"}""")
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+
+        compose.onNodeWithContentDescription("Le compagnon a fini").assertExists()
+    }
+
+    @Test
+    fun `un travail rapide puis fini affiche le compagnon fini`() {
+        compose.setContent { BcTheme { CompanionRoute(link, enabled, side.side) } }
+        compose.waitForIdle()
+
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"work"}""")
+        link.send("""{"id":"3f9a0c1e","name":"bercail","state":"done"}""")
+
+        compose.onNodeWithContentDescription("Le compagnon a fini").assertExists()
+    }
+
     private companion object {
         const val FRAME = 50L
         const val FADE = 1_100L
