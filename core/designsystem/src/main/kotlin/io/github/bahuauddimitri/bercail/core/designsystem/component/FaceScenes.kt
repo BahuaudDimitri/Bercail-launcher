@@ -115,15 +115,7 @@ private fun FloatArray.applyWakeUpScene(t: Float) {
 internal fun sceneShutEye(active: ActiveScene, side: Int): Float = when (active.scene) {
     FaceScene.Wink -> if (side > 0) winkCurve(active.time / active.duration) * 0.96f else 0f
 
-    FaceScene.WakeUp -> {
-        val t = active.time
-        when {
-            t < 0.28f -> 0.85f * (1f - t / 0.28f)
-            t > 0.32f && t < 0.56f -> faceBlink((t - 0.32f) * 1.35f)
-            t > 0.58f && t < 0.82f && side > 0 -> faceBlink((t - 0.58f) * 1.5f)
-            else -> 0f
-        }
-    }
+    FaceScene.WakeUp -> wakeUpShutEye(active.time, side)
 
     FaceScene.Yawn -> if (active.time > 1.35f && active.time < 1.95f) {
         faceBlink((active.time - 1.35f) * 0.72f)
@@ -132,6 +124,13 @@ internal fun sceneShutEye(active: ActiveScene, side: Int): Float = when (active.
     }
 
     FaceScene.Impatient, FaceScene.Firefly -> 0f
+}
+
+private fun wakeUpShutEye(t: Float, side: Int): Float = when {
+    t < 0.28f -> 0.85f * (1f - t / 0.28f)
+    t > 0.32f && t < 0.56f -> faceBlink((t - 0.32f) * 1.35f)
+    t > 0.58f && t < 0.82f && side > 0 -> faceBlink((t - 0.58f) * 1.5f)
+    else -> 0f
 }
 
 private fun winkCurve(p: Float): Float = when {
@@ -201,10 +200,10 @@ internal class FaceAutoDirector {
         doneFeel: FaceDoneFeel,
         forcedVariant: FaceVariant?,
         expressive: Boolean
-    ): FaceVariant {
-        if (!expressive) return FaceVariant.First
-        if (forcedVariant != null) return forcedVariant
-        return when (look) {
+    ): FaceVariant = when {
+        !expressive -> FaceVariant.First
+        forcedVariant != null -> forcedVariant
+        else -> when (look) {
             FaceLook.Done -> doneVariant(doneFeel)
             FaceLook.Busy -> busyBurstVariant ?: FaceVariant.First
             FaceLook.Waiting -> waitingVariant(since)

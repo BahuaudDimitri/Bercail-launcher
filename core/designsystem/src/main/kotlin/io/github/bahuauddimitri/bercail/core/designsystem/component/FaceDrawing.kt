@@ -167,7 +167,7 @@ private class Flyer(val u: Float, val v: Float, val delay: Float, val swerve: Fl
  * breath, the gestures of each look). [advance] moves it on; [dots] and [glows] say what to light. The same [seed]
  * plays the same face, so that tests and captures stay the same; without [blinks], it never blinks (a still face).
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 internal class FaceMotion(
     look: FaceLook,
     private val colors: FaceColors,
@@ -272,6 +272,11 @@ internal class FaceMotion(
         eyeOffX.fill(0f)
         eyeOffY.fill(0f)
         director.onShow(next, forcedVariant)
+        resetForLook(next)
+        if (expressive) triggerEntryScene(wasOrb, next)
+    }
+
+    private fun resetForLook(next: FaceLook) {
         if (next == FaceLook.Asleep && (!expressive || activeVariant != FaceVariant.Third)) orb = min(orb, 0f)
         if (next == FaceLook.Waiting || next == FaceLook.Done || next == FaceLook.Failed) ring = 0f
         if (next == FaceLook.Busy) {
@@ -280,8 +285,8 @@ internal class FaceMotion(
             workFor = WORK_MIN + random.nextFloat() * WORK_MIN
             if (expressive && activeVariant == FaceVariant.Second) ring = 0f
         }
-        if (scene != null && !(next == FaceLook.Busy && scene?.scene == FaceScene.Firefly)) clearScene()
-        if (expressive) triggerEntryScene(wasOrb, next)
+        val keepFirefly = next == FaceLook.Busy && scene?.scene == FaceScene.Firefly
+        if (scene != null && !keepFirefly) clearScene()
     }
 
     /** Plays a short micro-scene immediately when expressive. */
@@ -340,7 +345,8 @@ internal class FaceMotion(
     private fun openShutEye(side: Int, variant: FaceVariant): Float {
         val slow = if (look == FaceLook.Sleepy) 0.5f else 1f
         var shut = faceBlink((clock - blinkAt) * slow)
-        if (look == FaceLook.Waiting && expressive && variant == FaceVariant.Second && side > 0) {
+        val hopWink = expressive && look == FaceLook.Waiting && variant == FaceVariant.Second
+        if (hopWink && side > 0) {
             val cy = since % SIGN_CYCLE
             if (cy > 5.5f && cy < 6.25f) {
                 val p = (cy - 5.5f) / 0.75f
@@ -493,32 +499,38 @@ internal class FaceMotion(
         val p = REST.copyOf()
         val variant = activeVariant
         p.setColor(colorOf(look))
-        when (look) {
-            FaceLook.Busy -> p.applyBusyPose(
-                BusyPoseInput(variant, work, since, since - workSince, glanceX, expressive)
-            )
-
-            FaceLook.Waiting -> p.applyWaitingPose(variant, since, glanceX, glanceY, expressive)
-
-            FaceLook.Done -> p.applyDonePose(variant, since, expressive)
-
-            FaceLook.Failed -> p.applyFailedPose(variant, since, expressive)
-
-            FaceLook.Sleepy -> p.applySleepyPose(variant, since, glanceX, glanceY, expressive)
-
-            FaceLook.Asleep -> p.applyAsleepPose(variant, since, expressive)
-        }
+        p.applyPoseForLook(variant)
         val breath = sin(since * 2f * PI.toFloat() / BREATH_SECONDS)
         p[P.HEIGHT] *= 1f + 0.025f * breath
         p[P.Y] += 0.005f * breath
         val cycle = since % SIGN_CYCLE
-        val skipPinch = expressive && (scene != null || (look == FaceLook.Failed && variant == FaceVariant.Second))
-        if (look.leftSign != null && !skipPinch && cycle > PINCH_FROM && cycle < SIGN_FROM) {
+        val dizzy = look == FaceLook.Failed && variant == FaceVariant.Second
+        val skipPinch = expressive && (scene != null || dizzy)
+        val inPinch = cycle > PINCH_FROM && cycle < SIGN_FROM
+        if (look.leftSign != null && !skipPinch && inPinch) {
             p[P.HEIGHT] *= 0.8f
             p[P.WIDTH] *= 1.09f
         }
         if (expressive) scene?.let { p.applyScenePose(it, firefly) }
         return p
+    }
+
+    private fun FloatArray.applyPoseForLook(variant: FaceVariant) {
+        when (look) {
+            FaceLook.Busy -> applyBusyPose(
+                BusyPoseInput(variant, work, since, since - workSince, glanceX, expressive)
+            )
+
+            FaceLook.Waiting -> applyWaitingPose(variant, since, glanceX, glanceY, expressive)
+
+            FaceLook.Done -> applyDonePose(variant, since, expressive)
+
+            FaceLook.Failed -> applyFailedPose(variant, since, expressive)
+
+            FaceLook.Sleepy -> applySleepyPose(variant, since, glanceX, glanceY, expressive)
+
+            FaceLook.Asleep -> applyAsleepPose(variant, since, expressive)
+        }
     }
 
     private fun colorOf(look: FaceLook) = when (look) {
@@ -749,33 +761,40 @@ internal class FaceMotion(
     /** Three dots that pulse over a thinking face; orbiting satellites for subagents; confetti when happy. */
     private fun MutableList<FaceDot>.extras() {
         val variant = activeVariant
-        if (look == FaceLook.Busy && work == FaceWork.Think && (!expressive || variant == FaceVariant.First)) {
-            for (i in 0..2) {
-                val alpha = 0.3f + 0.7f * max(0f, sin(since * 5f - i * 0.9f))
-                disc((57 + i * 7) * FACE_PITCH, -25 * FACE_PITCH, 3, color(alpha))
-            }
-        }
+        val showThinkDots = !expressive || variant == FaceVariant.First
+        if (look == FaceLook.Busy && work == FaceWork.Think && showThinkDots) thinkingDots()
         if (look == FaceLook.Busy && subagents > 0) satellites()
         if (expressive) addLoonaExtras(extrasContext())
-        if (look == FaceLook.Asleep && orb < 1f) {
-            if (expressive && variant == FaceVariant.Second) {
-                addDreamStars(since, orb, color(), colors.gold)
-            } else {
-                sleepingZs()
-            }
+        if (look == FaceLook.Asleep && orb < 1f) asleepExtras(variant)
+        if (look == FaceLook.Done && (!expressive || variant == FaceVariant.Second)) confetti()
+    }
+
+    private fun MutableList<FaceDot>.thinkingDots() {
+        for (i in 0..2) {
+            val alpha = 0.3f + 0.7f * max(0f, sin(since * 5f - i * 0.9f))
+            disc((57 + i * 7) * FACE_PITCH, -25 * FACE_PITCH, 3, color(alpha))
         }
+    }
+
+    private fun MutableList<FaceDot>.asleepExtras(variant: FaceVariant) {
+        if (expressive && variant == FaceVariant.Second) {
+            addDreamStars(since, orb, color(), colors.gold)
+        } else {
+            sleepingZs()
+        }
+    }
+
+    private fun MutableList<FaceDot>.confetti() {
         val crouch = if (expressive) SPRINT_CROUCH else CROUCH
         val c = since - crouch
-        val wantsConfetti = look == FaceLook.Done && (!expressive || variant == FaceVariant.Second)
-        if (wantsConfetti && c > 0f && c < CONFETTI_SECONDS) {
-            val tints = listOf(colors.accent, colors.done, colors.failed, colors.waiting)
-            for (i in 0 until CONFETTI) {
-                val angle = i * 2.4f
-                val reach = c * (0.5f + i % 5 * 0.14f)
-                val x = cos(angle) * reach * 1.1f
-                val y = -0.1f + sin(angle) * reach * 0.6f + c * c * 0.1f
-                disc(x, y, 2, tints[i % tints.size].copy(alpha = 1f - c / CONFETTI_SECONDS))
-            }
+        if (c <= 0f || c >= CONFETTI_SECONDS) return
+        val tints = listOf(colors.accent, colors.done, colors.failed, colors.waiting)
+        for (i in 0 until CONFETTI) {
+            val angle = i * 2.4f
+            val reach = c * (0.5f + i % 5 * 0.14f)
+            val x = cos(angle) * reach * 1.1f
+            val y = -0.1f + sin(angle) * reach * 0.6f + c * c * 0.1f
+            disc(x, y, 2, tints[i % tints.size].copy(alpha = 1f - c / CONFETTI_SECONDS))
         }
     }
 

@@ -31,6 +31,17 @@ internal data class ExtrasContext(
 
 /** Draws all Loona × Disney variant extras: stars, musical note, firefly and pastel blush. */
 internal fun MutableList<FaceDot>.addLoonaExtras(ctx: ExtrasContext) {
+    when (ctx.look) {
+        FaceLook.Busy, FaceLook.Done -> addBusyOrDoneExtras(ctx)
+        FaceLook.Failed -> if (ctx.variant == FaceVariant.Second) addDizzyStars(ctx)
+        else -> Unit
+    }
+    ctx.firefly?.let { discAt(it.x, it.y, 2, ctx.colors.waiting.copy(alpha = it.alpha * 0.95f)) }
+    if (ctx.blush > 0.05f && ctx.orb < 0.25f) addBlush(ctx)
+}
+
+/** Busy eureka star, groove musical note, and sprint celebration apex starbursts. */
+private fun MutableList<FaceDot>.addBusyOrDoneExtras(ctx: ExtrasContext) {
     when {
         ctx.look == FaceLook.Busy && ctx.variant == FaceVariant.Second -> {
             val cy = ctx.since % 5.2f
@@ -47,9 +58,7 @@ internal fun MutableList<FaceDot>.addLoonaExtras(ctx: ExtrasContext) {
             glyphAt(NOTE_GLYPH, gx, gy, ctx.color.copy(alpha = sin(np * PI.toFloat()) * 0.9f))
         }
 
-        ctx.look == FaceLook.Failed && ctx.variant == FaceVariant.Second -> addDizzyStars(ctx)
-
-        ctx.look == FaceLook.Done && ctx.variant == FaceVariant.Second && ctx.since > 0.26f && ctx.since < 1.45f -> {
+        ctx.look == FaceLook.Done && ctx.variant == FaceVariant.Second && ctx.since in 0.26f..1.45f -> {
             val p = (ctx.since - 0.26f) / 1.19f
             val a = sin(p * PI.toFloat())
             starAt(-0.78f, -0.26f - p * 0.08f, ctx.colors.gold.copy(alpha = a * 0.95f))
@@ -58,8 +67,6 @@ internal fun MutableList<FaceDot>.addLoonaExtras(ctx: ExtrasContext) {
 
         else -> Unit
     }
-    ctx.firefly?.let { discAt(it.x, it.y, 2, ctx.colors.waiting.copy(alpha = it.alpha * 0.95f)) }
-    if (ctx.blush > 0.05f && ctx.orb < 0.25f) addBlush(ctx)
 }
 
 /** Three golden stars orbiting above the eyes while dizzy. */

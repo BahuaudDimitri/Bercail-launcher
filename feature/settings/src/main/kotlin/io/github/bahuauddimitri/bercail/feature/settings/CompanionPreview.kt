@@ -96,7 +96,9 @@ private class PreviewActions(
 @Composable
 private fun PreviewFace(state: PreviewState) {
     val selectedWork = if (state.mood == BcFaceMood.Busy) WORK_OPTIONS[state.workIndex].second else null
-    val sessions = if (state.flags.severalSessions) listOf(state.mood, BcFaceMood.Busy, BcFaceMood.Waiting) else {
+    val sessions = if (state.flags.severalSessions) {
+        listOf(state.mood, BcFaceMood.Busy, BcFaceMood.Waiting)
+    } else {
         emptyList()
     }
     val waiting = if (state.mood == BcFaceMood.Waiting && state.flags.severalSessions) SAMPLE_WAITING else 0
