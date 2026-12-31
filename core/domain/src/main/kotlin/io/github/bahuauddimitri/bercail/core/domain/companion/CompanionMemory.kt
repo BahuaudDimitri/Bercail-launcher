@@ -111,11 +111,8 @@ internal class SessionMemory(private val scope: CoroutineScope) {
 
     private fun doneFeelOf(trace: SessionTrace): CompanionDoneFeel = when {
         trace.lastState == null -> CompanionDoneFeel.Sprint
-
         trace.hadFail -> CompanionDoneFeel.Relief
-
         trace.sprint || trace.hadSubagents -> CompanionDoneFeel.Sprint
-
         else -> CompanionDoneFeel.Quick
     }
 }

@@ -167,15 +167,10 @@ private fun PreviewScenes(active: BcFaceScene?, onPlay: (BcFaceScene) -> Unit) {
 
 private fun variantLabels(mood: BcFaceMood): List<String> = when (mood) {
     BcFaceMood.Busy -> listOf("Focus", "Eurêka", "Groove")
-
     BcFaceMood.Waiting -> listOf("Curieux", "Coucou", "Boudeur")
-
     BcFaceMood.Done -> listOf("Rapide", "Sprint", "Ouf")
-
     BcFaceMood.Failed -> listOf("Secousse", "Étourdi", "Oups")
-
     BcFaceMood.Sleepy -> listOf("Bâille", "Pique", "Louche")
-
     BcFaceMood.Asleep -> listOf("Dodo", "Rêve", "Aurore")
 }
 

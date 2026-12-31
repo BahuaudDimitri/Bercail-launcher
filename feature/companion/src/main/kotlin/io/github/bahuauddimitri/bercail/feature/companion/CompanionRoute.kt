@@ -298,9 +298,7 @@ private val CompanionWork.faceWork: BcFaceWork
 private val CompanionDoneFeel.faceDoneFeel: BcFaceDoneFeel
     get() = when (this) {
         CompanionDoneFeel.Quick -> BcFaceDoneFeel.Quick
-
         CompanionDoneFeel.Sprint -> BcFaceDoneFeel.Sprint
-
         CompanionDoneFeel.Relief -> BcFaceDoneFeel.Relief
     }
 

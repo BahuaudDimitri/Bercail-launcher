@@ -24,13 +24,9 @@ private const val EUREKA_CYCLE = 5.2f
 
 internal fun sceneDuration(scene: FaceScene): Float = when (scene) {
     FaceScene.Yawn -> 2.0f
-
     FaceScene.WakeUp -> 1.5f
-
     FaceScene.Impatient -> 1.7f
-
     FaceScene.Firefly -> 2.4f
-
     FaceScene.Wink -> 0.78f
 }
 
@@ -123,11 +119,8 @@ internal fun sceneShutEye(active: ActiveScene, side: Int): Float = when (active.
         val t = active.time
         when {
             t < 0.28f -> 0.85f * (1f - t / 0.28f)
-
             t > 0.32f && t < 0.56f -> faceBlink((t - 0.32f) * 1.35f)
-
             t > 0.58f && t < 0.82f && side > 0 -> faceBlink((t - 0.58f) * 1.5f)
-
             else -> 0f
         }
     }
@@ -143,9 +136,7 @@ internal fun sceneShutEye(active: ActiveScene, side: Int): Float = when (active.
 
 private fun winkCurve(p: Float): Float = when {
     p < 0.14f -> (p / 0.14f).pow(2)
-
     p < 0.62f -> 1f
-
     else -> (1f - (p - 0.62f) / 0.38f).pow(2.5f)
 }
 
@@ -156,9 +147,7 @@ internal fun computeFirefly(active: ActiveScene): FireflyPos? {
     val fy = -0.34f + sin(p * PI.toFloat() * 2.2f) * 0.14f - sin(p * PI.toFloat()) * 0.08f
     val fa = when {
         p < 0.15f -> p / 0.15f
-
         p > 0.80f -> (1f - p) / 0.20f
-
         else -> 1f
     }
     return FireflyPos(fx, fy, fa)
@@ -217,15 +206,10 @@ internal class FaceAutoDirector {
         if (forcedVariant != null) return forcedVariant
         return when (look) {
             FaceLook.Done -> doneVariant(doneFeel)
-
             FaceLook.Busy -> busyBurstVariant ?: FaceVariant.First
-
             FaceLook.Waiting -> waitingVariant(since)
-
             FaceLook.Failed -> FaceVariant.entries[failedIndex]
-
             FaceLook.Sleepy -> FaceVariant.entries[(sleepyIndex + (since / SLEEPY_ROTATE_SECONDS).toInt()) % 3]
-
             FaceLook.Asleep -> FaceVariant.entries[asleepIndex]
         }
     }
@@ -321,17 +305,13 @@ internal class FaceAutoDirector {
 
     private fun doneVariant(feel: FaceDoneFeel): FaceVariant = when (feel) {
         FaceDoneFeel.Quick -> FaceVariant.First
-
         FaceDoneFeel.Sprint -> FaceVariant.Second
-
         FaceDoneFeel.Relief -> FaceVariant.Third
     }
 
     private fun waitingVariant(since: Float): FaceVariant = when {
         since < WAIT_ESCALATE_SECONDS -> FaceVariant.First
-
         (((since - WAIT_ESCALATE_SECONDS) / WAIT_ROTATE_SECONDS).toInt() % 2 == 0) -> FaceVariant.Second
-
         else -> FaceVariant.Third
     }
 }

@@ -299,11 +299,8 @@ internal class FaceMotion(
         val variant = activeVariant
         when {
             wasOrb && (next == FaceLook.Busy || next == FaceLook.Waiting) -> triggerScene(FaceScene.WakeUp)
-
             next == FaceLook.Sleepy && variant == FaceVariant.First -> triggerScene(FaceScene.Yawn)
-
             next == FaceLook.Done && variant == FaceVariant.First -> triggerScene(FaceScene.Wink)
-
             else -> Unit
         }
     }
@@ -335,9 +332,7 @@ internal class FaceMotion(
         val variant = activeVariant
         return when {
             look == FaceLook.Asleep -> 0f
-
             look == FaceLook.Done && !(expressive && variant == FaceVariant.First && side > 0) -> 0f
-
             else -> openShutEye(side, variant)
         }
     }
@@ -351,9 +346,7 @@ internal class FaceMotion(
                 val p = (cy - 5.5f) / 0.75f
                 val wink = when {
                     p < 0.16f -> (p / 0.16f).pow(2)
-
                     p < 0.60f -> 1f
-
                     else -> (1f - (p - 0.60f) / 0.40f).pow(2)
                 }
                 shut = max(shut, wink * 0.94f)
