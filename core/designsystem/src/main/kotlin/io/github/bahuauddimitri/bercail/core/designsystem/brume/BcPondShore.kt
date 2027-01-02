@@ -327,7 +327,8 @@ private fun DrawScope.drawReedFan(
         scale(scale, scale, Offset.Zero)
     }) {
         REED_BLADES.forEachIndexed { i, (baseAng, len) ->
-            val sway = sin(t * 1.35f * wind + phase + i * 0.7f) * 0.075f * wind
+            val gust = if (weather == BcWeather.Wind) windGustAt(t, phase + i * 0.3f) else 0f
+            val sway = sin(t * 1.35f * wind + phase + i * 0.7f) * 0.075f * wind + gust * 0.24f * dirX
             val ang = baseAng + sway
             val ex = cos(ang) * len
             val ey = sin(ang) * len

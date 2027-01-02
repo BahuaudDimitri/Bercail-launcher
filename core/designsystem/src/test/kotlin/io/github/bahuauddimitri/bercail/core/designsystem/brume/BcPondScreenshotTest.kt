@@ -55,6 +55,10 @@ class BcPondScreenshotTest {
     fun `Étang de nuit aux lucioles correspond à sa capture`() =
         capture("pond_night", BcPondGround.NightPond, moment = BcMoment.Evening, daySeed = 1)
 
+    @Test
+    fun `Étang d'été sous le vent correspond à sa capture`() =
+        capture("pond_summer_wind", BcPondGround.SummerPond, weather = BcWeather.Wind, daySeed = 1)
+
     private companion object {
         const val PIXEL_9_DENSITY = 2.625f
         const val WIDTH_PX = 683

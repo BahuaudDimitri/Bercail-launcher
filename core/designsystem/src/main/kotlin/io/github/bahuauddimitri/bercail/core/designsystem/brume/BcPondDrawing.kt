@@ -127,16 +127,23 @@ private fun DrawScope.drawWaterFloorDetails(
         }
         drawPath(path, kelpColor, style = Stroke(4.5f * unit, cap = StrokeCap.Round))
     }
+    val windy = weather == BcWeather.Wind
     comp.shimmers.forEach { sh ->
-        val pulse = 0.5f + 0.5f * sin(t * 1.1f + sh.phase)
-        val drift = sin(t * 0.5f + sh.phase) * 6f * unit
+        val pulse = 0.5f + 0.5f * sin(t * (if (windy) 2.4f else 1.1f) + sh.phase)
+        val drift = if (windy) {
+            wrap01(sh.cx + t * 0.18f) * w - sh.cx * w
+        } else {
+            sin(t * 0.5f + sh.phase) * 6f * unit
+        }
         val x = sh.cx * w + drift
         val y = sh.cy * h
+        val len = sh.lenNorm * w * if (windy) 1.75f else 1f
+        val tiltY = if (windy) -3.5f * unit else 0f
         drawLine(
-            biome.ground.shimmer.copy(alpha = 0.14f * pulse),
+            biome.ground.shimmer.copy(alpha = (if (windy) 0.28f else 0.14f) * pulse),
             Offset(x, y),
-            Offset(x + sh.lenNorm * w, y),
-            1.3f * unit,
+            Offset(x + len, y + tiltY),
+            (if (windy) 1.55f else 1.3f) * unit,
             StrokeCap.Round
         )
     }
@@ -188,7 +195,8 @@ private fun DrawScope.drawGladeFloorDetails(
     comp.tufts.forEach { tf ->
         val tx = tf.cx * w
         val ty = tf.cy * h
-        val sw = sin(t * 1.3f * wind + tf.phase) * 2.5f * wind * unit
+        val gust = if (weather == BcWeather.Wind) windGustAt(t, tf.phase) * 7.5f * unit else 0f
+        val sw = sin(t * 1.3f * wind + tf.phase) * 2.5f * wind * unit + gust
         listOf(-3.5f, 0f, 3.5f).forEach { dx ->
             val path = Path().apply {
                 moveTo(tx + dx * unit, ty)

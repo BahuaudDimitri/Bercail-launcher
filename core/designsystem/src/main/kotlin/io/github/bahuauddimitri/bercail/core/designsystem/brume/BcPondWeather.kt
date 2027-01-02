@@ -1,4 +1,4 @@
-@file:Suppress("MagicNumber") // Rain streaks, shelf splashes without static beads, and seasonal wind petals.
+@file:Suppress("MagicNumber") // Rain streaks, shelf splashes, sweeping wind ribbons, and gust-borne leaves.
 
 package io.github.bahuauddimitri.bercail.core.designsystem.brume
 
@@ -6,12 +6,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 
 internal fun DrawScope.drawPondWeather(
@@ -24,10 +28,12 @@ internal fun DrawScope.drawPondWeather(
     when (weather) {
         BcWeather.Rain -> drawPondRain(t, unit, snowShelf)
         BcWeather.Snow -> drawPondSnow(t, unit, snowShelf)
-        BcWeather.Wind -> drawPondWind(t, unit, biome.season)
+        BcWeather.Wind -> drawPondWind(t, unit, biome)
         BcWeather.Clear -> Unit
     }
 }
+
+internal fun windGustAt(t: Float, phase: Float): Float = (0.5f + 0.5f * sin(t * 1.35f + phase * 0.55f)).pow(2)
 
 private fun DrawScope.drawPondRain(t: Float, unit: Float, shelf: Rect) {
     val hasShelf = shelf.width > 12f && shelf.top in 4f..size.height
@@ -85,36 +91,129 @@ private fun DrawScope.drawRainSplashes(t: Float, unit: Float, x0: Float, span: F
     }
 }
 
-private fun DrawScope.drawPondWind(t: Float, unit: Float, season: BiomeSeason) {
-    val palette = when (season) {
-        BiomeSeason.Sakura -> listOf(Color(0xFFFFCCDC), Color(0xFFFFE0EA), Color(0xFFF4B2C6))
-        BiomeSeason.Sunset -> listOf(Color(0xFFF6A85E), Color(0xFFFFD498), Color(0xFFDA7656))
-        BiomeSeason.Dawn -> listOf(Color(0xFFFFF4E8), Color(0xFFE8F0F8), Color(0xFFF8E4D6))
-        BiomeSeason.Twilight -> listOf(Color(0xFFECCCFC), Color(0xFFFFE0CE), Color(0xFFC4B8F4))
-        BiomeSeason.Spring -> listOf(Color(0xFFFCF6D6), Color(0xFFC0EA84), Color(0xFFEEF4BA))
-        BiomeSeason.Autumn -> listOf(Color(0xFFE27E38), Color(0xFFF0A44A), Color(0xFFC25630))
-        BiomeSeason.Winter -> listOf(Color(0xFFECF4FF), Color(0xFFD6E4FC), Color(0xFFF8FCFF))
-        else -> listOf(Color(0xFF92D260), Color(0xFFB8E46D), Color(0xFF6EBA7C))
-    }
-    repeat(10) { i ->
-        val px = wrap01(((i * 43 + 17) % 100) / 100f + t * (0.07f + (i % 4) * 0.02f)) * size.width
-        val py = ((i * 59 + 13) % 88 + 6) / 100f * size.height + sin(t + i * 0.9f) * 10f * unit
-        val pulse = 0.55f + 0.45f * sin(t * 1.7f + i * 1.3f)
-        drawCircle(Color(0xFFFFFCE6).copy(alpha = 0.56f * pulse), (0.75f + (i % 3) * 0.3f) * unit, Offset(px, py))
-    }
-    val petalRx = if (season == BiomeSeason.Winter) 1.8f * unit else 3.0f * unit
-    val petalRy = if (season == BiomeSeason.Winter) 1.8f * unit else 1.7f * unit
-    repeat(7) { i ->
-        val lx = wrap01(((i * 53 + 29) % 100) / 100f + t * (0.12f + (i % 3) * 0.025f)) * size.width
-        val ly = wrap01(((i * 37 + 19) % 100) / 100f + sin(t * 1.3f + i) * 0.04f + t * 0.015f) * size.height
-        withTransform({
-            translate(lx, ly)
-            rotate(t * (65f + i * 14f) + i * 50f, Offset.Zero)
-        }) {
-            val col = palette[i % palette.size].copy(alpha = 0.72f)
-            drawOval(col, Offset(-petalRx, -petalRy), Size(petalRx * 2f, petalRy * 2f))
+private fun DrawScope.drawPondWind(t: Float, unit: Float, biome: PondBiomeSpec) {
+    drawWindRibbons(t, unit, biome)
+    drawWindLeavesAndMotes(t, unit, biome)
+}
+
+private fun DrawScope.drawWindRibbons(t: Float, unit: Float, biome: PondBiomeSpec) {
+    val w = size.width
+    val h = size.height
+    val ribbonColor = biome.ground.shimmer
+    WIND_BANDS.forEachIndexed { idx, band ->
+        val p = wrap01(t * band.speed + band.phase)
+        val alpha = sin(p * PI).toFloat().pow(0.85f) * band.maxAlpha
+        if (alpha < 0.01f) return@forEachIndexed
+        val headX = (-0.25f + p * 1.55f) * w
+        val tailX = headX - band.lengthNorm * w
+        val baseY = band.yNorm * h
+        val path = Path()
+        val steps = 16
+        for (s in 0..steps) {
+            val u = s / steps.toFloat()
+            val x = tailX + (headX - tailX) * u
+            val wave = sin(u * PI.toFloat() * 1.85f + band.phase * 5f + t * 1.2f) * band.amp * unit
+            val y = baseY - (x / w - 0.5f) * 32f * unit + wave
+            if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(
+            path = path,
+            color = ribbonColor.copy(alpha = alpha),
+            style = Stroke(width = band.stroke * unit, cap = StrokeCap.Round)
+        )
+        if (band.withCurl) {
+            val endWave = sin(PI.toFloat() * 1.85f + band.phase * 5f + t * 1.2f) * band.amp * unit
+            val endY = baseY - (headX / w - 0.5f) * 32f * unit + endWave
+            drawWindCurl(Offset(headX, endY), band.curlR * unit, band.stroke * unit, ribbonColor.copy(alpha = alpha))
         }
     }
 }
+
+private fun DrawScope.drawWindCurl(anchor: Offset, radius: Float, strokeWidth: Float, color: Color) {
+    val curl = Path()
+    val steps = 14
+    for (s in 0..steps) {
+        val u = s / steps.toFloat()
+        val ang = PI.toFloat() * 0.5f - u * PI.toFloat() * 1.65f
+        val r = radius * (1f - u * 0.62f)
+        val cx = anchor.x + cos(ang) * r
+        val cy = anchor.y - radius + sin(ang) * r
+        if (s == 0) curl.moveTo(anchor.x, anchor.y) else curl.lineTo(cx, cy)
+    }
+    drawPath(curl, color, style = Stroke(width = strokeWidth * 0.9f, cap = StrokeCap.Round))
+}
+
+private fun DrawScope.drawWindLeavesAndMotes(t: Float, unit: Float, biome: PondBiomeSpec) {
+    val palette = listOf(
+        biome.flora.canopyTip,
+        biome.flora.canopyLight,
+        biome.mid.blossom,
+        biome.mid.petal
+    )
+    repeat(16) { i ->
+        val speed = 0.16f + (i % 4) * 0.045f
+        val px = wrap01(hash01(i * 43 + 17) + t * speed) * size.width
+        val py = wrap01(hash01(i * 59 + 13) - t * speed * 0.18f + sin(t * 2.2f + i * 0.9f) * 0.025f) * size.height
+        val pulse = 0.45f + 0.55f * sin(t * 2.4f + i * 1.3f)
+        val r = (0.85f + (i % 3) * 0.35f) * unit
+        drawLine(
+            color = Color(0xFFFFFCE6).copy(alpha = 0.45f * pulse),
+            start = Offset(px - 6f * unit, py + 1.5f * unit),
+            end = Offset(px, py),
+            strokeWidth = r,
+            cap = StrokeCap.Round
+        )
+    }
+    repeat(14) { i ->
+        val speed = 0.20f + (i % 4) * 0.055f
+        val u = wrap01(hash01(i * 53 + 29) + t * speed)
+        val lx = (-0.08f + u * 1.16f) * size.width
+        val arc = sin(u * PI.toFloat() * 2.2f + i) * 22f * unit
+        val ly = wrap01(hash01(i * 37 + 19) - t * speed * 0.16f) * size.height + arc
+        val flutter = (0.35f + 0.65f * kotlin.math.abs(cos(t * 4.2f + i * 1.7f)))
+        val col = palette[i % palette.size].copy(alpha = 0.82f)
+        withTransform({
+            translate(lx, ly)
+            rotate(t * (95f + i * 18f) + i * 47f, Offset.Zero)
+            scale(1f, flutter, Offset.Zero)
+        }) {
+            if (i % 3 != 0 && !biome.isSnow) {
+                val len = (7.2f + (i % 3) * 2.0f) * unit
+                val wid = len * 0.42f
+                val leaf = Path().apply {
+                    moveTo(-len * 0.5f, 0f)
+                    quadraticTo(0f, -wid, len * 0.5f, 0f)
+                    quadraticTo(0f, wid, -len * 0.5f, 0f)
+                    close()
+                }
+                drawPath(leaf, col)
+            } else {
+                val rx = (3.4f + (i % 2) * 1.1f) * unit
+                val ry = (2.0f + (i % 2) * 0.5f) * unit
+                drawOval(col, Offset(-rx, -ry), Size(rx * 2f, ry * 2f))
+            }
+        }
+    }
+}
+
+private data class WindBand(
+    val yNorm: Float,
+    val lengthNorm: Float,
+    val speed: Float,
+    val phase: Float,
+    val amp: Float,
+    val stroke: Float,
+    val maxAlpha: Float,
+    val withCurl: Boolean,
+    val curlR: Float
+)
+
+private val WIND_BANDS = listOf(
+    WindBand(0.24f, 0.46f, 0.24f, 0.08f, 9f, 1.55f, 0.34f, withCurl = true, curlR = 11f),
+    WindBand(0.39f, 0.38f, 0.29f, 0.42f, 7f, 1.25f, 0.26f, withCurl = false, curlR = 8f),
+    WindBand(0.54f, 0.52f, 0.22f, 0.71f, 11f, 1.65f, 0.36f, withCurl = true, curlR = 13f),
+    WindBand(0.68f, 0.36f, 0.31f, 0.26f, 7f, 1.20f, 0.24f, withCurl = false, curlR = 8f),
+    WindBand(0.81f, 0.44f, 0.26f, 0.59f, 8f, 1.35f, 0.28f, withCurl = true, curlR = 10f)
+)
 
 internal fun wrap01(value: Float): Float = ((value % 1f) + 1f) % 1f

@@ -23,7 +23,9 @@ internal fun DrawScope.drawCanopyFraming(
     val wind = if (weather == BcWeather.Wind) 2.8f else 1.0f
     comp.canopySprays.forEach { spray ->
         val amp = if (spray.near) 2.3f else 1.8f
-        val swayDeg = sin(t * (0.95f + spray.phase * 0.1f) * wind + spray.phase) * amp * wind
+        val gust = if (weather == BcWeather.Wind) windGustAt(t, spray.phase) else 0f
+        val leanDir = if (spray.edgeX > 0.5f) -1f else 1f
+        val swayDeg = sin(t * (0.95f + spray.phase * 0.1f) * wind + spray.phase) * amp * wind + gust * 11f * leanDir
         val shift = if (shadowsOnly) {
             val dist = if (spray.near) 24f else 16f
             Offset(sun.dx * dist * unit, sun.dy * dist * unit)
