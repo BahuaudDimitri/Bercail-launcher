@@ -104,16 +104,16 @@ internal fun frogPoseAt(frame: PondFrame, comp: PondComposition, biome: PondBiom
             jumpFrogBetween(home, alt, tapAge / JUMP_DURATION, toIndex = 1)
 
         biome.sleep ->
-            FrogPose(home.cx, home.cy, -18f, FrogMode.Sleep, padIndex = 0)
+            FrogPose(home.cx, home.cy, -10f, FrogMode.Sleep, padIndex = 0)
 
         duckTapAge in 0f..2.2f ->
-            FrogPose(home.cx, home.cy, 25f, FrogMode.Awake, padIndex = 0)
+            FrogPose(home.cx, home.cy, 12f, FrogMode.Awake, padIndex = 0)
 
         cycle in 4.0f..(4.0f + JUMP_DURATION) ->
             jumpFrogBetween(home, alt, (cycle - 4.0f) / JUMP_DURATION, toIndex = 1)
 
         cycle in (4.0f + JUMP_DURATION)..7.2f ->
-            FrogPose(alt.cx, alt.cy, 16f, FrogMode.Awake, padIndex = 1)
+            FrogPose(alt.cx, alt.cy, 10f, FrogMode.Awake, padIndex = 1)
 
         cycle in 7.2f..(7.2f + JUMP_DURATION) ->
             jumpFrogBetween(alt, home, (cycle - 7.2f) / JUMP_DURATION, toIndex = 0)
@@ -142,7 +142,7 @@ internal fun frogPoseAt(frame: PondFrame, comp: PondComposition, biome: PondBiom
             padIndex = 0
         )
 
-        else -> FrogPose(home.cx, home.cy, -18f + sin(t * 0.4f) * 6f, FrogMode.Sleep, padIndex = 0)
+        else -> FrogPose(home.cx, home.cy, -11f + sin(t * 0.4f) * 4f, FrogMode.Sleep, padIndex = 0)
     }
 }
 
