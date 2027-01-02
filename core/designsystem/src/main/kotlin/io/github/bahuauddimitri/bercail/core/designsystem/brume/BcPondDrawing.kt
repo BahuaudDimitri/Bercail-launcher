@@ -1,26 +1,23 @@
-@file:Suppress("MagicNumber") // 5-plane studio renderer and unified shadow alignment constants.
+@file:Suppress("MagicNumber") // 5-plane flat-geometric renderer, ground strata, petals, and readability veils.
 
 package io.github.bahuauddimitri.bercail.core.designsystem.brume
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcColors
 import io.github.bahuauddimitri.bercail.core.designsystem.theme.BcMoment
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.roundToInt
+import kotlin.math.pow
 import kotlin.math.sin
 
 internal data class PondFrame(
@@ -30,358 +27,249 @@ internal data class PondFrame(
     val spotIndex: Int,
     val moment: BcMoment,
     val duckTapAt: Float = NO_TAP,
-    val frogTapAt: Float = NO_TAP
+    val frogTapAt: Float = NO_TAP,
+    val waterTapAt: Float = NO_TAP,
+    val waterTapX: Float = 0.5f,
+    val waterTapY: Float = 0.5f
+)
+
+internal fun DrawScope.drawPond(
+    frame: PondFrame,
+    comp: PondComposition,
+    rightVeil: Boolean = true,
+    snowShelf: Rect = Rect.Zero
 ) {
-    fun dayWash(): Color {
-        val soft = weather == BcWeather.Rain || weather == BcWeather.Snow
-        return when (moment) {
-            BcMoment.Morning -> Color(0xFFFFCE8A).copy(alpha = if (soft) 0.12f else 0.28f)
-            BcMoment.Evening -> Color(0xFFCDA0FF).copy(alpha = if (soft) 0.14f else 0.28f)
-            BcMoment.Day -> Color(0x14F4FFF0)
-        }
-    }
-}
-
-internal data class PondDrawBundle(
-    val composition: PondComposition,
-    val assets: PondBiomeAssets,
-    val rightVeil: Boolean = true,
-    val snowShelf: Rect = Rect.Zero
-)
-
-internal data class PondSprites(
-    val duckIdle: ImageBitmap,
-    val duckPaddle: ImageBitmap,
-    val duckAwake: ImageBitmap,
-    val duckSleep: ImageBitmap,
-    val frogIdle: ImageBitmap,
-    val frogBlink: ImageBitmap,
-    val frogWave: ImageBitmap,
-    val frogSleep: ImageBitmap
-)
-
-private data class PropDrawPass(
-    val depthTone: DepthTone,
-    val biome: PondBiomeSpec,
-    val sun: SunVector,
-    val shadowPx: Float,
-    val shadowAlpha: Float,
-    val reflectionShiftY: Float = 0f
-)
-
-private data class SpriteDraw(
-    val bitmap: ImageBitmap,
-    val center: Offset,
-    val sizePx: Float,
-    val motion: SpriteMotion,
-    val biome: PondBiomeSpec,
-    val sun: SunVector
-)
-
-private data class ShadowPass(
-    val depthTone: DepthTone,
-    val shadowColor: Color,
-    val sun: SunVector,
-    val offsetPx: Float,
-    val alpha: Float
-)
-
-internal fun DrawScope.drawPond(frame: PondFrame, bundle: PondDrawBundle) {
     val biome = biomeSpecFor(frame.ground)
     val sun = sunVectorFor(biome, frame.moment)
-    val comp = bundle.composition
-    val assets = bundle.assets
     val t = frame.seconds
-    val unit = size.width / 340f
-    val windAmp = if (frame.weather == BcWeather.Wind) 0.032f else 0.009f
-    val midPass = PropDrawPass(DepthTone.Mid, biome, sun, if (biome.isWater) 5f else 3f, 0.17f, 5f)
-    val shorePass = PropDrawPass(DepthTone.Shore, biome, sun, 7f, 0.22f, 7f)
+    val frog = frogPoseAt(frame, comp, biome)
+    val duck = duckPoseAt(frame, comp, biome, frog.cx, frog.cy)
 
-    drawPondGround(frame, biome, assets.ground)
-    drawPropLayer(comp.submerged, assets, DepthTone.Mid)
-    drawGroundedProps(comp.mid, assets, midPass) { item ->
-        if (biome.isWater && item.key != PondPropKey.MidBlossomA && item.key != PondPropKey.MidBlossomB) {
-            val r = size.width * item.scale * 0.24f + sin(t * 0.9f + item.phase) * 1.4f * unit
-            val pt = Offset(item.cx * size.width, item.cy * size.height)
-            drawBrokenRing(pt, r, item.rotDeg, BrokenRingStyle(1f * unit, Color(0x38DAFAF2), 0.92f))
-        }
-    }
-    drawSmallProps(comp.smallProps, assets, biome, sun, t)
+    drawFlatGround(t, comp, biome, frame.weather)
+    drawFishSchool(t, comp, biome)
     drawMicroDetails(t, comp.microDetails, biome, frame.weather)
-    drawGroundedProps(comp.shore, assets, shorePass) { item ->
-        if (biome.isWater && (item.key == PondPropKey.FgBouldersA || item.key == PondPropKey.FgBouldersB)) {
-            val r = size.width * item.scale * 0.28f + sin(t * 0.78f + item.phase) * 1.2f * unit
-            val pt = Offset(item.cx * size.width, item.cy * size.height)
-            drawBrokenRing(pt, r, item.rotDeg, BrokenRingStyle(0.95f * unit, Color(0x33DAFAF2), 0.88f))
-        }
+    drawShoreFraming(t, comp, biome, frame.weather)
+    drawPadsOrStones(t, comp, biome)
+    drawCanopyFraming(t, comp, biome, frame.weather, sun, shadowsOnly = true)
+    if (biome.isSnow || (!biome.isWater && frame.weather == BcWeather.Snow)) {
+        val duckPt = Offset(duck.cx * size.width, duck.cy * size.height)
+        val frogPt = Offset(frog.cx * size.width, frog.cy * size.height)
+        drawSnowFootprints(duckPt, duck.headingDeg, frogPt, frog.facingDeg)
     }
-    val fast = if (frame.weather == BcWeather.Wind) 1.85f else 0.72f
-    val nearFast = if (frame.weather == BcWeather.Wind) 2.0f else 0.80f
-    drawPropShadows(comp.canopyMid, assets, ShadowPass(DepthTone.Canopy, biome.shadow, sun, 14f, 0.20f)) { idx ->
-        sin(t * fast + idx * 1.7f) * windAmp
-    }
-    drawPropShadows(comp.canopyNear, assets, ShadowPass(DepthTone.Near, biome.shadow, sun, 20f, 0.14f)) { idx ->
-        sin(t * nearFast + idx * 2.1f + 0.8f) * windAmp * 1.35f
-    }
-    drawActors(frame, biome, sun, assets.sprites)
-    drawPropLayer(comp.canopyMid, assets, DepthTone.Canopy) { idx -> sin(t * fast + idx * 1.7f) * windAmp }
-    drawPropLayer(comp.canopyNear, assets, DepthTone.Near) { idx ->
-        sin(t * nearFast + idx * 2.1f + 0.8f) * windAmp * 1.35f
-    }
-    drawPondAtmosphereGlue(frame, biome, comp, assets.grain)
-    drawPondWeather(t, biome, frame.weather, bundle.snowShelf)
-    drawPondVeils(bundle.rightVeil, extraContrast = biome.isSnow)
+    drawFlatDuck(t, duck, biome)
+    drawFlatFrog(t, frog, biome)
+    drawPondInsect(t, comp, biome, frame.weather)
+    drawCanopyFraming(t, comp, biome, frame.weather, sun, shadowsOnly = false)
+    drawDriftingPetals(t, comp, biome, frame.weather)
+    drawTapWaterRipple(frame, biome)
+    drawPondAtmosphereGlue(frame, biome)
+    drawPondWeather(t, biome, frame.weather, snowShelf)
+    drawPondVeils(rightVeil)
 }
 
-private val GLOW_SEASONS = setOf(BiomeSeason.Dawn, BiomeSeason.Sunset, BiomeSeason.Twilight)
-
-private fun DrawScope.drawPondGround(frame: PondFrame, biome: PondBiomeSpec, groundBitmap: ImageBitmap) {
+private fun DrawScope.drawFlatGround(t: Float, comp: PondComposition, biome: PondBiomeSpec, weather: BcWeather) {
     val w = size.width
     val h = size.height
-    drawImage(
-        image = groundBitmap,
-        dstOffset = IntOffset.Zero,
-        dstSize = IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1)),
-        filterQuality = FilterQuality.High
+    val unit = w / 360f
+    val grad = Brush.verticalGradient(
+        0f to biome.ground.top,
+        0.42f to biome.ground.mid,
+        0.72f to biome.ground.deep,
+        1f to biome.ground.bottom
     )
-    if (!biome.isNight) drawRect(frame.dayWash(), blendMode = BlendMode.Softlight)
-    if (frame.weather == BcWeather.Rain && !biome.isNight) drawRect(Color(0x331C2E3A))
-    if (biome.season in GLOW_SEASONS || (biome.isNight && !biome.isWater)) {
-        val g = biome.glow
-        drawGlowCircle(g.color, g.alpha * 0.45f, Offset(w * g.cx, h * g.cy), max(w, h) * g.radiusFactor)
-    }
-    drawGroundLifeOverlays(frame.seconds, biome, frame.weather)
-    val vigBrush = Brush.radialGradient(
-        0.34f to Color.Transparent,
-        1f to biome.shadow.copy(alpha = 0.22f),
-        center = Offset(w * 0.5f, h * 0.48f),
-        radius = max(w, h) * 0.66f
-    )
-    drawRect(vigBrush)
-}
-
-private fun DrawScope.drawGroundedProps(
-    items: List<PondPlacedProp>,
-    assets: PondBiomeAssets,
-    pass: PropDrawPass,
-    beforeEach: (PondPlacedProp) -> Unit = {}
-) {
-    if (items.isEmpty()) return
-    if (pass.biome.isWater && pass.reflectionShiftY > 0f) {
-        val refPass = ShadowPass(pass.depthTone, pass.biome.shadow, SunVector(0f, 1f), pass.reflectionShiftY, 0.11f)
-        drawPropShadows(items, assets, refPass)
-    }
-    val contactDist = if (pass.depthTone == DepthTone.Mid) 1.5f else 2f
-    drawPropShadows(items, assets, ShadowPass(pass.depthTone, pass.biome.shadow, pass.sun, contactDist, 0.15f))
-    val mainPass = ShadowPass(pass.depthTone, pass.biome.shadow, pass.sun, pass.shadowPx, pass.shadowAlpha)
-    drawPropShadows(items, assets, mainPass)
-    val unitScale = size.width / 340f
-    items.forEach { item ->
-        beforeEach(item)
-        val bmp = assets.props[item.key to pass.depthTone] ?: return@forEach
-        drawPlacedBitmap(bmp, item, unitScale, 0f)
-    }
-}
-
-private fun DrawScope.drawSmallProps(
-    items: List<PondPlacedProp>,
-    assets: PondBiomeAssets,
-    biome: PondBiomeSpec,
-    sun: SunVector,
-    t: Float
-) {
-    if (items.isEmpty()) return
-    if (biome.isWater) {
-        drawPropShadows(items, assets, ShadowPass(DepthTone.Mid, biome.shadow, SunVector(0f, 1f), 3f, 0.10f))
-    }
-    drawPropShadows(items, assets, ShadowPass(DepthTone.Mid, biome.shadow, sun, 1.5f, 0.14f))
-    val unitScale = size.width / 340f
-    items.forEach { item ->
-        val sway = if (biome.isWater) sin(t * 0.7f + item.phase) * 1.8f else 0f
-        val bmp = assets.props[item.key to DepthTone.Mid] ?: return@forEach
-        drawPlacedBitmap(bmp, item, unitScale, sway)
-    }
-}
-
-private fun DrawScope.drawPropLayer(
-    items: List<PondPlacedProp>,
-    assets: PondBiomeAssets,
-    depthTone: DepthTone,
-    swayRad: (Int) -> Float = { 0f }
-) {
-    val unitScale = size.width / 340f
-    items.forEachIndexed { idx, item ->
-        val bmp = assets.props[item.key to depthTone] ?: return@forEachIndexed
-        drawPlacedBitmap(bmp, item, unitScale, swayRad(idx) * (180f / PI.toFloat()))
-    }
-}
-
-private fun DrawScope.drawPropShadows(
-    items: List<PondPlacedProp>,
-    assets: PondBiomeAssets,
-    pass: ShadowPass,
-    swayRad: (Int) -> Float = { 0f }
-) {
-    val unitScale = size.width / 340f
-    val filter = ColorFilter.tint(pass.shadowColor, BlendMode.SrcIn)
-    val offX = pass.sun.dx * pass.offsetPx * unitScale
-    val offY = pass.sun.dy * pass.offsetPx * unitScale
-    items.forEachIndexed { idx, item ->
-        val bmp = assets.props[item.key to pass.depthTone] ?: return@forEachIndexed
-        val propScale = item.scale * item.key.sizeBoost * unitScale
-        val sw = (bmp.width * propScale).roundToInt().coerceAtLeast(1)
-        val sh = (bmp.height * propScale).roundToInt().coerceAtLeast(1)
+    drawRect(grad)
+    CONTOUR_RINGS.forEach { ring ->
+        val pulse = if (biome.isWater) sin(t * 0.45f + ring.rx * 8f) * 3f * unit else 0f
+        val rx = ring.rx * w + pulse
+        val ry = ring.ry * h + pulse
         withTransform({
-            translate(item.cx * size.width + offX, item.cy * size.height + offY)
-            rotate(item.rotDeg + swayRad(idx) * (180f / PI.toFloat()), Offset.Zero)
-            scale(if (item.flipX) -1f else 1f, 1f, Offset.Zero)
+            translate(ring.cx * w, ring.cy * h)
+            rotate(ring.deg, Offset.Zero)
         }) {
-            drawImage(
-                image = bmp,
-                dstOffset = IntOffset(-sw / 2, -sh / 2),
-                dstSize = IntSize(sw, sh),
-                alpha = pass.alpha,
-                colorFilter = filter
+            drawOval(biome.ground.contour, Offset(-rx, -ry), Size(rx * 2f, ry * 2f))
+        }
+    }
+    when {
+        biome.isWater -> drawWaterFloorDetails(t, comp, biome, weather, unit)
+        biome.isSnow -> drawSnowFloorDetails(t, comp, unit)
+        else -> drawGladeFloorDetails(t, comp, biome, weather, unit)
+    }
+}
+
+private fun DrawScope.drawWaterFloorDetails(
+    t: Float,
+    comp: PondComposition,
+    biome: PondBiomeSpec,
+    weather: BcWeather,
+    unit: Float
+) {
+    val w = size.width
+    val h = size.height
+    comp.submerged.forEach { st ->
+        val rx = st.rxNorm * w
+        val ry = st.ryNorm * w
+        withTransform({
+            translate(st.cx * w, st.cy * h)
+            rotate(st.rotDeg, Offset.Zero)
+        }) {
+            drawOval(biome.shadow.copy(alpha = 0.36f), Offset(-rx, -ry), Size(rx * 2f, ry * 2f))
+        }
+    }
+    val kelpColor = biome.flora.canopyDeep.copy(alpha = 0.48f)
+    comp.kelps.forEach { k ->
+        val x = k.cx * w
+        val y = k.cy * h
+        val kh = k.heightNorm * h
+        val sw = sin(t * 1.15f + k.phase) * 12f * unit
+        val path = Path().apply {
+            moveTo(x, y)
+            quadraticTo(x + sw, y - kh * 0.5f, x + sw * 1.3f, y - kh)
+        }
+        drawPath(path, kelpColor, style = Stroke(4.5f * unit, cap = StrokeCap.Round))
+    }
+    comp.shimmers.forEach { sh ->
+        val pulse = 0.5f + 0.5f * sin(t * 1.1f + sh.phase)
+        val drift = sin(t * 0.5f + sh.phase) * 6f * unit
+        val x = sh.cx * w + drift
+        val y = sh.cy * h
+        drawLine(
+            biome.ground.shimmer.copy(alpha = 0.14f * pulse),
+            Offset(x, y),
+            Offset(x + sh.lenNorm * w, y),
+            1.3f * unit,
+            StrokeCap.Round
+        )
+    }
+    if (weather == BcWeather.Rain) {
+        drawRainSurfaceRings(t, biome.mid.ripple, unit)
+    }
+}
+
+private fun DrawScope.drawRainSurfaceRings(t: Float, rippleColor: Color, unit: Float) {
+    repeat(10) { i ->
+        val p = wrap01(t * (0.78f + (i % 3) * 0.14f) + i * 0.19f)
+        val rx = (0.08f + hash01(i * 41 + 9) * 0.84f) * size.width
+        val ry = (0.14f + hash01(i * 59 + 3) * 0.72f) * size.height
+        val rad = (3f + p * 20f) * unit
+        val alpha = sin(p * PI).toFloat() * 0.44f
+        drawCircle(rippleColor.copy(alpha = alpha), rad, Offset(rx, ry), style = Stroke(1.1f * unit))
+    }
+}
+
+private fun DrawScope.drawSnowFloorDetails(t: Float, comp: PondComposition, unit: Float) {
+    val w = size.width
+    val h = size.height
+    val driftColor = Color(0x0DDAECFF)
+    SNOW_DRIFTS.forEach { d ->
+        withTransform({
+            translate(d.cx * w, d.cy * h)
+            rotate(d.deg, Offset.Zero)
+        }) {
+            drawOval(driftColor, Offset(-d.rx * w, -d.ry * h), Size(d.rx * 2f * w, d.ry * 2f * h))
+        }
+    }
+    comp.shimmers.forEach { sh ->
+        val tw = (0.5f + 0.5f * sin(t * 1.8f + sh.phase)).pow(3)
+        drawCircle(Color(0xFFF0F8FF).copy(alpha = 0.14f + 0.48f * tw), 1.3f * unit, Offset(sh.cx * w, sh.cy * h))
+    }
+}
+
+private fun DrawScope.drawGladeFloorDetails(
+    t: Float,
+    comp: PondComposition,
+    biome: PondBiomeSpec,
+    weather: BcWeather,
+    unit: Float
+) {
+    val w = size.width
+    val h = size.height
+    val wind = if (weather == BcWeather.Wind) 2.4f else 1.0f
+    val bladeColor = biome.flora.canopyMid.copy(alpha = 0.55f)
+    comp.tufts.forEach { tf ->
+        val tx = tf.cx * w
+        val ty = tf.cy * h
+        val sw = sin(t * 1.3f * wind + tf.phase) * 2.5f * wind * unit
+        listOf(-3.5f, 0f, 3.5f).forEach { dx ->
+            val path = Path().apply {
+                moveTo(tx + dx * unit, ty)
+                quadraticTo(
+                    tx + dx * unit + sw * 0.5f,
+                    ty - 6f * tf.scale * unit,
+                    tx + dx * 1.5f * unit + sw,
+                    ty - 10f * tf.scale * unit
+                )
+            }
+            drawPath(path, bladeColor, style = Stroke(1.6f * unit, cap = StrokeCap.Round))
+        }
+        if (tf.hasFlower) {
+            drawCircle(
+                biome.mid.blossom.copy(alpha = 0.72f),
+                2.2f * unit,
+                Offset(tx + 6f * unit + sw * 0.5f, ty - 7f * tf.scale * unit)
             )
         }
     }
 }
 
-private fun DrawScope.drawPlacedBitmap(bmp: ImageBitmap, item: PondPlacedProp, unitScale: Float, extraDeg: Float) {
-    val propScale = item.scale * item.key.sizeBoost * unitScale
-    val sw = (bmp.width * propScale).roundToInt().coerceAtLeast(1)
-    val sh = (bmp.height * propScale).roundToInt().coerceAtLeast(1)
-    withTransform({
-        translate(item.cx * size.width, item.cy * size.height)
-        rotate(item.rotDeg + extraDeg, Offset.Zero)
-        scale(if (item.flipX) -1f else 1f, 1f, Offset.Zero)
-    }) {
-        drawImage(
-            image = bmp,
-            dstOffset = IntOffset(-sw / 2, -sh / 2),
-            dstSize = IntSize(sw, sh),
-            alpha = item.alpha,
-            filterQuality = FilterQuality.High
-        )
-    }
-}
-
-private fun DrawScope.drawActors(frame: PondFrame, biome: PondBiomeSpec, sun: SunVector, sprites: PondSprites) {
-    val spot = spotLayoutAt(frame.spotIndex)
-    val t = frame.seconds
+private fun DrawScope.drawDriftingPetals(t: Float, comp: PondComposition, biome: PondBiomeSpec, weather: BcWeather) {
+    val windMult = if (weather == BcWeather.Wind) 3.2f else 1.0f
     val w = size.width
-    val duckYOff = if (biome.isWater) sin(t * 1.1f) * 2.5f * (w / 340f) else 0f
-    val frogYOff = if (biome.isWater) cos(t * 0.95f + 1.1f) * 2.0f * (w / 340f) else 0f
-    val duckCenter = Offset(spot.duck.x * w, spot.duck.y * size.height + duckYOff)
-    val frogCenter = Offset(spot.frog.x * w, spot.frog.y * size.height + frogYOff)
-    val duck = duckPoseAt(frame, spot.duck.deg, biome.sleep, sprites)
-    val frog = frogPoseAt(frame, spot.frog.deg, biome.sleep, sprites, w)
-    val duckSize = w * 0.30f
-    val frogSize = w * 0.175f
-
-    if (biome.isWater) {
-        val targets = listOf(
-            RippleTarget(duckCenter, duckSize * 0.44f, duck.motion.deg, 0.15f),
-            RippleTarget(frogCenter, frogSize * 0.46f, frog.motion.deg, 0.65f)
-        )
-        drawFloatingWaterRipples(t, biome, frame.weather, targets, duck.splashProgress)
-    } else if (biome.isSnow || frame.weather == BcWeather.Snow) {
-        drawSnowFootprints(duckCenter, duck.motion.deg, frogCenter, frog.motion.deg)
-    }
-    drawCompanion(SpriteDraw(frog.bitmap, frogCenter, frogSize, frog.motion, biome, sun), frame.weather)
-    drawCompanion(SpriteDraw(duck.bitmap, duckCenter, duckSize, duck.motion, biome, sun), frame.weather)
-}
-
-private fun DrawScope.drawCompanion(spec: SpriteDraw, weather: BcWeather) {
-    val box = spec.sizePx.roundToInt().coerceAtLeast(1)
-    val half = box / 2
-    val dst = IntOffset(-half, -half)
-    val sz = IntSize(box, box)
-    val liftNorm = (spec.motion.liftPx / spec.sizePx.coerceAtLeast(1f)).coerceIn(0f, 0.25f)
-    val hPx = (if (spec.biome.isWater) 13f else 5f) * (size.width / 340f)
-    val shOff = Offset(
-        spec.center.x + spec.sun.dx * hPx + spec.motion.liftPx * 0.32f,
-        spec.center.y + spec.sun.dy * hPx + spec.motion.liftPx * 0.50f
-    )
-    if (spec.biome.isWater) {
+    val h = size.height
+    comp.petals.forEach { p ->
+        val px = wrap01(p.baseX + t * p.speed * windMult) * w
+        val py = wrap01(p.baseY + t * p.speed * 0.45f + sin(t + p.phase) * 0.008f) * h
+        val r = p.rNorm * w
         withTransform({
-            translate(spec.center.x, spec.center.y + spec.sizePx * 0.14f - spec.motion.liftPx * 0.3f)
-            scale(spec.motion.scaleX, spec.motion.scaleY * 0.70f, Offset.Zero)
-            rotate(spec.motion.deg, Offset.Zero)
+            translate(px, py)
+            rotate(p.rotDeg + t * (if (weather == BcWeather.Wind) 75f else 18f), Offset.Zero)
         }) {
-            drawImage(spec.bitmap, dstOffset = dst, dstSize = sz, alpha = 0.16f)
+            drawOval(biome.mid.petal.copy(alpha = 0.72f), Offset(-r * 1.45f, -r * 0.82f), Size(r * 2.9f, r * 1.64f))
         }
-    }
-    val occAlpha = if (spec.biome.isWater) 0.26f else 0.34f
-    val occColors = listOf(spec.biome.shadow.copy(alpha = occAlpha), Color.Transparent)
-    val occBrush = Brush.radialGradient(occColors, Offset.Zero, spec.sizePx * 0.42f)
-    withTransform({
-        translate(spec.center.x, spec.center.y + spec.sizePx * 0.17f)
-        scale(1.04f, if (spec.biome.isWater) 0.56f else 0.50f, Offset.Zero)
-    }) {
-        drawCircle(occBrush, radius = spec.sizePx * 0.42f * (1f - liftNorm * 0.6f), center = Offset.Zero)
-    }
-    val fade = (1f - liftNorm * 2.2f).coerceIn(0.45f, 1f)
-    val shadowFilter = ColorFilter.tint(spec.biome.shadow, BlendMode.SrcIn)
-    listOf(0.95f to 0.14f, 1.06f to 0.08f).forEach { (spread, alpha) ->
-        withTransform({
-            translate(shOff.x, shOff.y)
-            rotate(spec.motion.deg, Offset.Zero)
-            scale(spec.motion.scaleX * spread, spec.motion.scaleY * spread, Offset.Zero)
-        }) {
-            drawImage(spec.bitmap, dstOffset = dst, dstSize = sz, alpha = alpha * fade, colorFilter = shadowFilter)
-        }
-    }
-    if (spec.biome.isNight) {
-        val rimPos = spec.center + Offset(spec.sizePx * 0.14f, -spec.sizePx * 0.14f)
-        drawGlowCircle(Color(0xFF8ED4F8), 0.18f, rimPos, spec.sizePx * 0.48f)
-    } else if (weather != BcWeather.Rain) {
-        val rimPos = spec.center - Offset(spec.sun.dx * spec.sizePx * 0.14f, spec.sun.dy * spec.sizePx * 0.14f)
-        drawGlowCircle(Color(0xFFFFFCE0), 0.10f, rimPos, spec.sizePx * 0.50f)
-    }
-    withTransform({
-        translate(spec.center.x, spec.center.y - spec.motion.liftPx)
-        rotate(spec.motion.deg, Offset.Zero)
-        scale(spec.motion.scaleX, spec.motion.scaleY, Offset.Zero)
-    }) {
-        drawImage(spec.bitmap, dstOffset = dst, dstSize = sz, filterQuality = FilterQuality.High)
     }
 }
 
-private fun DrawScope.drawPondVeils(rightVeil: Boolean, extraContrast: Boolean) {
-    val topH = 200.dp.toPx().coerceAtMost(size.height)
-    val topAlpha = if (extraContrast) 0.72f else 0.58f
+private fun DrawScope.drawTapWaterRipple(frame: PondFrame, biome: PondBiomeSpec) {
+    if (!biome.isWater) return
+    val age = frame.seconds - frame.waterTapAt
+    if (age !in 0f..1.05f) return
+    val p = age / 1.05f
+    val unit = size.width / 360f
+    val pt = Offset(frame.waterTapX * size.width, frame.waterTapY * size.height)
+    val alpha = sin(p * PI).toFloat() * 0.68f
+    val style = BrokenRingStyle(1.5f * unit, biome.mid.ripple.copy(alpha = alpha), 0.90f)
+    drawBrokenRing(pt, (8f + p * 40f) * unit, p * 68f, style)
+}
+
+private fun DrawScope.drawPondVeils(rightVeil: Boolean) {
+    val topH = 185.dp.toPx().coerceAtMost(size.height)
     drawRect(
         brush = Brush.verticalGradient(
-            0f to BcColors.nightTop.copy(alpha = topAlpha),
-            0.68f to BcColors.nightTop.copy(alpha = if (extraContrast) 0.34f else 0.24f),
+            0f to BcColors.nightTop.copy(alpha = 0.44f),
+            0.65f to BcColors.nightTop.copy(alpha = 0.14f),
             1f to Color.Transparent,
             endY = topH
         ),
         size = size.copy(height = topH)
     )
-    if (extraContrast) {
-        val footH = 190.dp.toPx().coerceAtMost(size.height)
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to Color.Transparent,
-                1f to BcColors.nightTop.copy(alpha = 0.52f),
-                startY = size.height - footH,
-                endY = size.height
-            ),
-            topLeft = Offset(0f, size.height - footH),
-            size = size.copy(height = footH)
-        )
-    }
+    val footH = 145.dp.toPx().coerceAtMost(size.height)
+    drawRect(
+        brush = Brush.verticalGradient(
+            0f to Color.Transparent,
+            1f to BcColors.nightTop.copy(alpha = 0.42f),
+            startY = size.height - footH,
+            endY = size.height
+        ),
+        topLeft = Offset(0f, size.height - footH),
+        size = size.copy(height = footH)
+    )
     if (!rightVeil) return
-    val rightW = 150.dp.toPx().coerceAtMost(size.width)
+    val rightW = 130.dp.toPx().coerceAtMost(size.width)
     val startX = size.width - rightW
     drawRect(
         brush = Brush.horizontalGradient(
             0f to Color.Transparent,
-            0.40f to BcColors.nightTop.copy(alpha = 0.14f),
-            0.75f to BcColors.nightTop.copy(alpha = 0.30f),
-            1f to BcColors.nightTop.copy(alpha = 0.42f),
+            0.45f to BcColors.nightTop.copy(alpha = 0.12f),
+            1f to BcColors.nightTop.copy(alpha = 0.30f),
             startX = startX,
             endX = size.width
         ),
@@ -389,3 +277,17 @@ private fun DrawScope.drawPondVeils(rightVeil: Boolean, extraContrast: Boolean) 
         size = size.copy(width = rightW)
     )
 }
+
+private data class ContourOval(val cx: Float, val cy: Float, val rx: Float, val ry: Float, val deg: Float)
+
+private val CONTOUR_RINGS = listOf(
+    ContourOval(0.43f, 0.54f, 0.62f, 0.33f, -10f),
+    ContourOval(0.42f, 0.53f, 0.42f, 0.23f, -8f),
+    ContourOval(0.39f, 0.52f, 0.27f, 0.15f, -5f)
+)
+
+private val SNOW_DRIFTS = listOf(
+    ContourOval(0.26f, 0.37f, 0.39f, 0.06f, -14f),
+    ContourOval(0.67f, 0.65f, 0.42f, 0.07f, -12f),
+    ContourOval(0.31f, 0.79f, 0.33f, 0.05f, -10f)
+)
